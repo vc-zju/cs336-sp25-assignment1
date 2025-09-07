@@ -102,26 +102,24 @@ def train_bpe(
             chunk = file.read(end - start).decode("utf-8", errors="ignore")
             chunks.append(chunk)
 
-    pretokenized_result = pretokenize(special_tokens, chunks[0])
-
     # multiprocess pretokenize
-    # processes: list[multiprocessing.Process] = []
-    # queue: multiprocessing.Queue = multiprocessing.Queue()
-    # for chunk in chunks:
-    #     p: multiprocessing.Process = multiprocessing.Process(target=worker, args=(special_tokens, chunk, queue))
-    #     processes.append(p)
-    #     p.start()
-    # pretokenized_results: list[dict[tuple[bytes], int]] = []
-    # for _ in range(len(processes)):
-    #     pretokenized_results.append(queue.get())
-    # for p in processes:
-    #     p.join()
+    processes: list[multiprocessing.Process] = []
+    queue: multiprocessing.Queue = multiprocessing.Queue()
+    for chunk in chunks:
+        p: multiprocessing.Process = multiprocessing.Process(target=worker, args=(special_tokens, chunk, queue))
+        processes.append(p)
+        p.start()
+    pretokenized_results: list[dict[tuple[bytes], int]] = []
+    for _ in range(len(processes)):
+        pretokenized_results.append(queue.get())
+    for p in processes:
+        p.join()
         
-    # # main process merge the pretokenize result
-    # pretokenized_result: dict[tuple[bytes], int] =  defaultdict(int)
-    # for current_result in pretokenized_results:
-    #     for k, v in current_result.items():
-    #         pretokenized_result[k] += v
+    # main process merge the pretokenize result
+    pretokenized_result: dict[tuple[bytes], int] =  defaultdict(int)
+    for current_result in pretokenized_results:
+        for k, v in current_result.items():
+            pretokenized_result[k] += v
 
     # get vocab and merge
     new_index_base: int = BASE_LENGTH + len(special_tokens)
