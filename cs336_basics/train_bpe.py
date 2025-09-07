@@ -102,24 +102,26 @@ def train_bpe(
             chunk = file.read(end - start).decode("utf-8", errors="ignore")
             chunks.append(chunk)
 
+    pretokenized_result = pretokenize(special_tokens, chunks[0])
+
     # multiprocess pretokenize
-    processes: list[multiprocessing.Process] = []
-    queue: multiprocessing.Queue = multiprocessing.Queue()
-    for chunk in chunks:
-        p: multiprocessing.Process = multiprocessing.Process(target=worker, args=(special_tokens, chunk, queue))
-        processes.append(p)
-        p.start()
-    pretokenized_results: list[dict[tuple[bytes], int]] = []
-    for _ in range(len(processes)):
-        pretokenized_results.append(queue.get())
-    for p in processes:
-        p.join()
+    # processes: list[multiprocessing.Process] = []
+    # queue: multiprocessing.Queue = multiprocessing.Queue()
+    # for chunk in chunks:
+    #     p: multiprocessing.Process = multiprocessing.Process(target=worker, args=(special_tokens, chunk, queue))
+    #     processes.append(p)
+    #     p.start()
+    # pretokenized_results: list[dict[tuple[bytes], int]] = []
+    # for _ in range(len(processes)):
+    #     pretokenized_results.append(queue.get())
+    # for p in processes:
+    #     p.join()
         
-    # main process merge the pretokenize result
-    pretokenized_result: dict[tuple[bytes], int] =  defaultdict(int)
-    for current_result in pretokenized_results:
-        for k, v in current_result.items():
-            pretokenized_result[k] += v
+    # # main process merge the pretokenize result
+    # pretokenized_result: dict[tuple[bytes], int] =  defaultdict(int)
+    # for current_result in pretokenized_results:
+    #     for k, v in current_result.items():
+    #         pretokenized_result[k] += v
 
     # get vocab and merge
     new_index_base: int = BASE_LENGTH + len(special_tokens)
@@ -139,20 +141,34 @@ def train_bpe(
         new_index: int = new_index_base + i
         merges.append((bytes1, bytes2))
         vocabulary_dict[new_index] = bytes1 + bytes2
+
         # Update pretokenized_result by merging the selected byte pair
-        new_pretokenized_result: dict[tuple[bytes], int] = defaultdict(int)
+        # Find all bytes_tuple that contain the target pair and collect updates
+        updates: list[tuple[tuple[bytes], int, tuple[bytes]]] = []
         for bytes_tuple, value in pretokenized_result.items():
-            new_bytes_list: list[bytes] = []
-            i = 0
-            while i < len(bytes_tuple):
-                # If we can merge the current and next byte, do so
-                if i < len(bytes_tuple) - 1 and bytes_tuple[i] == bytes1 and bytes_tuple[i + 1] == bytes2:
-                    new_bytes_list.append(bytes1 + bytes2)
-                    i += 2  # Skip the next byte since we merged it
-                else:
-                    new_bytes_list.append(bytes_tuple[i])
-                    i += 1
-            new_pretokenized_result[tuple(new_bytes_list)] = value
-        pretokenized_result = new_pretokenized_result
+            # Check if this bytes_tuple contains the target pair
+            contains_pair = False
+            for j in range(len(bytes_tuple) - 1):
+                if bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2:
+                    contains_pair = True
+                    break
+            
+            if contains_pair:
+                new_bytes_list: list[bytes] = []
+                j = 0
+                while j < len(bytes_tuple):
+                    # If we can merge the current and next byte, do so
+                    if j < len(bytes_tuple) - 1 and bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2:
+                        new_bytes_list.append(bytes1 + bytes2)
+                        j += 2  # Skip the next byte since we merged it
+                    else:
+                        new_bytes_list.append(bytes_tuple[j])
+                        j += 1
+                updates.append((bytes_tuple, value, tuple(new_bytes_list)))
+        
+        # Apply all updates
+        for old_bytes_tuple, value, new_bytes_tuple in updates:
+            pretokenized_result.pop(old_bytes_tuple)
+            pretokenized_result[new_bytes_tuple] = value
     
     return (vocabulary_dict, merges)
