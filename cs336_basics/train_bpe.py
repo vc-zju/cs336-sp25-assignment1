@@ -1,4 +1,3 @@
-import json
 import time
 import regex as re
 import multiprocessing
@@ -174,13 +173,14 @@ def train_bpe(
     return (vocabulary_dict, merges)
 
 if __name__ == "__main__":
-    start_time = time.time()
+    current_dir: str = os.path.dirname(os.path.abspath(__file__))
+    start_time: float = time.time()
     vocab, merges = train_bpe(
-        input_path="/home/vc/cs336/assignment1-basics/data/owt_train.txt",
+        input_path=os.path.join(current_dir, "../data", "owt_train.txt"),
         vocab_size=32000,
         special_tokens=["<|endoftext|>"],
     )
-    end_time = time.time()
+    end_time: float = time.time()
     print(f"Time taken: {end_time - start_time} seconds")
     # save to disk
     with open("vocab.txt", "w") as f:
