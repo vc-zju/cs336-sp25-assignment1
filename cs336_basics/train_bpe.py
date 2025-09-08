@@ -1,3 +1,5 @@
+import json
+import time
 import regex as re
 import multiprocessing
 import os
@@ -94,7 +96,7 @@ def train_bpe(
 
     # read file to chunks
     chunks: list[str] = []
-    num_processes: int = 4
+    num_processes: int = 8
     with open(input_path, 'rb') as file:
         boundaries: list[int] = find_chunk_boundaries(file, num_processes, b"<|endoftext|>")
         for start, end in zip(boundaries[:-1], boundaries[1:]):
@@ -170,3 +172,20 @@ def train_bpe(
             pretokenized_result[new_bytes_tuple] = value
     
     return (vocabulary_dict, merges)
+
+if __name__ == "__main__":
+    start_time = time.time()
+    vocab, merges = train_bpe(
+        input_path="/home/vc/cs336/assignment1-basics/data/owt_train.txt",
+        vocab_size=32000,
+        special_tokens=["<|endoftext|>"],
+    )
+    end_time = time.time()
+    print(f"Time taken: {end_time - start_time} seconds")
+    # save to disk
+    with open("vocab.txt", "w") as f:
+        for k, v in vocab.items():
+            f.write(f"{k} {v}\n")
+    with open("merges.txt", "w") as f:
+        for merge in merges:
+            f.write(f"{merge[0]} {merge[1]}\n")
