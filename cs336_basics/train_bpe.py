@@ -125,9 +125,9 @@ def train_bpe(
     # convert pretokenized result to count pair 
     counts: dict[tuple[bytes, bytes], int] = defaultdict(int)
     indices: dict[tuple[bytes, bytes], set] = defaultdict(set)
-    for bytes_tuple, value in pretokenized_result.items():
+    for bytes_tuple, freq in pretokenized_result.items():
         for bytes1, bytes2 in zip(bytes_tuple, bytes_tuple[1:]):
-            counts[(bytes1, bytes2)] += value
+            counts[(bytes1, bytes2)] += freq
             indices[(bytes1, bytes2)].add(bytes_tuple)
 
     # get vocab and merge
@@ -149,25 +149,26 @@ def train_bpe(
         bytes_tuple_list: list[tuple[bytes]] = list(indices[pair]) # copy to avoid indice change affect
         indices.pop(pair)
         for bytes_tuple in bytes_tuple_list:
-            if bytes_tuple not in pretokenized_result:
-                continue
-            value: int = pretokenized_result[bytes_tuple]
+            freq: int = pretokenized_result[bytes_tuple]
             new_bytes_list: list[bytes] = []
             j = 0
             merged_pos: int = 0
             merged_pos_list: list[int] = []
             while j < len(bytes_tuple):
+                if j < len(bytes_tuple) - 1:
+                    indices[(bytes_tuple[j], bytes_tuple[j + 1])].discard(bytes_tuple)
                 # If we can merge the current and next byte, do so
                 if j < len(bytes_tuple) - 1 and bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2:
                     new_bytes_list.append(bytes1 + bytes2)
                     merged_pos_list.append(merged_pos)
                     if j >= 1:
-                        counts[(bytes_tuple[j - 1], bytes1)] -= value
+                        counts[(bytes_tuple[j - 1], bytes1)] -= freq
                     j += 2  # Skip the next byte since we merged it
                     if j < len(bytes_tuple):
                         # make sure not substract twice
                         if not (j < len(bytes_tuple) - 1 and bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2):
-                            counts[(bytes2, bytes_tuple[j])] -= value
+                            counts[(bytes2, bytes_tuple[j])] -= freq
+                        indices[(bytes2, bytes_tuple[j])].discard(bytes_tuple)
                 else:
                     new_bytes_list.append(bytes_tuple[j])
                     j += 1
@@ -176,9 +177,9 @@ def train_bpe(
             for merged_pos in merged_pos_list:
                 if merged_pos > 0:
                     if merged_pos - 1 not in merged_pos_list:   # avoid (merged_bytes, merged_bytes) count twice
-                        counts[(new_bytes_tuple[merged_pos - 1], merged_bytes)] += value
+                        counts[(new_bytes_tuple[merged_pos - 1], merged_bytes)] += freq
                 if merged_pos + 1 < len(new_bytes_tuple):
-                    counts[(merged_bytes, new_bytes_tuple[merged_pos + 1])] += value
+                    counts[(merged_bytes, new_bytes_tuple[merged_pos + 1])] += freq
 
             j = 0
             while j < len(new_bytes_tuple) - 1:
@@ -186,7 +187,7 @@ def train_bpe(
                 j += 1
 
             pretokenized_result.pop(bytes_tuple)
-            pretokenized_result[new_bytes_tuple] = value
+            pretokenized_result[new_bytes_tuple] = freq
     
     return (vocabulary_dict, merges)
 
