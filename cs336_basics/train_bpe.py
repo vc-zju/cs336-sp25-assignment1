@@ -122,52 +122,67 @@ def train_bpe(
         for k, v in current_result.items():
             pretokenized_result[k] += v
 
+    # convert pretokenized result to count pair 
+    counts: dict[tuple[bytes, bytes], int] = defaultdict(int)
+    indices: dict[tuple[bytes, bytes], set] = defaultdict(set)
+    for bytes_tuple, value in pretokenized_result.items():
+        for bytes1, bytes2 in zip(bytes_tuple, bytes_tuple[1:]):
+            counts[(bytes1, bytes2)] += value
+            indices[(bytes1, bytes2)].add(bytes_tuple)
+
     # get vocab and merge
     new_index_base: int = BASE_LENGTH + len(special_tokens)
     loops: int = vocab_size - new_index_base
     for i in range(loops):
-        # convert pretokenized result to count pair 
-        counts: dict[tuple[bytes, bytes], int] = defaultdict(int)
-        for bytes_tuple, value in pretokenized_result.items():
-            for bytes1, bytes2 in zip(bytes_tuple, bytes_tuple[1:]):
-                counts[(bytes1, bytes2)] += value
-        
         # find the most common pair
         pair: tuple[bytes, bytes] = max(counts, key=lambda x: (counts[x], x[0], x[1]))
+        counts.pop(pair)
         bytes1, bytes2 = pair
+        merged_bytes: bytes = bytes1 + bytes2
 
-        # update
+        # update result
         new_index: int = new_index_base + i
         merges.append((bytes1, bytes2))
         vocabulary_dict[new_index] = bytes1 + bytes2
 
-        # Update pretokenized_result by merging the selected byte pair
-        # Find all bytes_tuple that contain the target pair and collect updates
-        updates: list[tuple[tuple[bytes], int, tuple[bytes]]] = []
-        for bytes_tuple, value in pretokenized_result.items():
-            # Check if this bytes_tuple contains the target pair
-            contains_pair = False
-            for j in range(len(bytes_tuple) - 1):
-                if bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2:
-                    contains_pair = True
-                    break
-            
-            if contains_pair:
-                new_bytes_list: list[bytes] = []
-                j = 0
-                while j < len(bytes_tuple):
-                    # If we can merge the current and next byte, do so
-                    if j < len(bytes_tuple) - 1 and bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2:
-                        new_bytes_list.append(bytes1 + bytes2)
-                        j += 2  # Skip the next byte since we merged it
-                    else:
-                        new_bytes_list.append(bytes_tuple[j])
-                        j += 1
-                updates.append((bytes_tuple, value, tuple(new_bytes_list)))
-        
-        # Apply all updates
-        for old_bytes_tuple, value, new_bytes_tuple in updates:
-            pretokenized_result.pop(old_bytes_tuple)
+        # Update counts & slices
+        bytes_tuple_set: set[tuple[bytes]] = indices[pair]
+        indices.pop(pair)
+        for bytes_tuple in bytes_tuple_set:
+            if bytes_tuple not in pretokenized_result:
+                continue
+            value: int = pretokenized_result[bytes_tuple]
+            new_bytes_list: list[bytes] = []
+            j = 0
+            merged_pos: int = 0
+            merged_pos_list: list[int] = []
+            while j < len(bytes_tuple):
+                # If we can merge the current and next byte, do so
+                if j < len(bytes_tuple) - 1 and bytes_tuple[j] == bytes1 and bytes_tuple[j + 1] == bytes2:
+                    new_bytes_list.append(bytes1 + bytes2)
+                    merged_pos_list.append(merged_pos)
+                    if j >= 1:
+                        counts[(bytes_tuple[j - 1], bytes1)] -= value
+                    j += 2  # Skip the next byte since we merged it
+                    if j < len(bytes_tuple):
+                        counts[(bytes2, bytes_tuple[j])] -= value
+                else:
+                    new_bytes_list.append(bytes_tuple[j])
+                    j += 1
+                merged_pos += 1
+            new_bytes_tuple: tuple[bytes] = tuple(new_bytes_list)
+            for merged_pos in merged_pos_list:
+                if merged_pos > 0:
+                    counts[(new_bytes_tuple[merged_pos - 1], merged_bytes)] += value
+                if merged_pos + 1 < len(new_bytes_tuple):
+                    counts[(merged_bytes, new_bytes_tuple[merged_pos + 1])] += value
+
+            j = 0
+            while j < len(new_bytes_tuple) - 1:
+                indices[(new_bytes_tuple[j], new_bytes_tuple[j + 1])].add(new_bytes_tuple)
+                j += 1
+
+            pretokenized_result.pop(bytes_tuple)
             pretokenized_result[new_bytes_tuple] = value
     
     return (vocabulary_dict, merges)
@@ -176,8 +191,8 @@ if __name__ == "__main__":
     current_dir: str = os.path.dirname(os.path.abspath(__file__))
     start_time: float = time.time()
     vocab, merges = train_bpe(
-        input_path=os.path.join(current_dir, "../data", "owt_train.txt"),
-        vocab_size=32000,
+        input_path=os.path.join(current_dir, "../data", "test.txt"),
+        vocab_size=262,
         special_tokens=["<|endoftext|>"],
     )
     end_time: float = time.time()

@@ -1,8 +1,5 @@
 from typing import Iterable, Iterator
 
-from torch import special
-
-
 class BPETokenizer:
 
     def __init__(
