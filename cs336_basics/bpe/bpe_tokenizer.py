@@ -14,6 +14,10 @@ class BPETokenizer:
         special_tokens: list[str] | None = None,
     ) -> None:
         self.__merges: list[tuple[bytes, bytes]] = merges
+        # Pre-compute merged bytes for performance
+        self.__merge_lookup: list[tuple[bytes, bytes, bytes]] = [
+            (bytes1, bytes2, bytes1 + bytes2) for bytes1, bytes2 in merges
+        ]
         self.__special_tokens: list[str] | None = special_tokens
         if self.__special_tokens is not None:
             self.__special_tokens = sorted(self.__special_tokens, reverse=True)
@@ -57,26 +61,26 @@ class BPETokenizer:
     def __merge(self, pretokenized_result: list[tuple[bytes]]) -> list[tuple[bytes]]:
         merged_pretokenized_result: list[tuple[bytes]] = []
         for res in pretokenized_result:
+            if len(res) == 1:
+                merged_pretokenized_result.append(res)
+                continue
             bytes_list: list[bytes] = list(res)
-            while True:
-                if len(bytes_list) == 1:
-                    break
-                change_flag: bool = False
-                for (bytes1, bytes2) in self.__merges:
-                    merged_bytes: bytes = bytes1 + bytes2
-                    new_bytes_list = []
-                    i: int = 0
-                    while i < len(bytes_list):
-                        if i < len(bytes_list) - 1 and bytes_list[i] == bytes1 and bytes_list[i + 1] == bytes2:
-                            change_flag = True
-                            new_bytes_list.append(merged_bytes)
-                            i += 2
-                        else:
-                            new_bytes_list.append(bytes_list[i])
-                            i += 1
+            for (bytes1, bytes2, merged_bytes) in self.__merge_lookup:
+                new_bytes_list = []
+                i: int = 0
+                n: int = len(bytes_list)
+                found_merge: bool = False
+                while i < n:
+                    if i < n - 1 and bytes_list[i] == bytes1 and bytes_list[i + 1] == bytes2:
+                        new_bytes_list.append(merged_bytes)
+                        i += 2
+                        found_merge = True
+                    else:
+                        new_bytes_list.append(bytes_list[i])
+                        i += 1
+                # Only update bytes_list if we found a merge
+                if found_merge:
                     bytes_list = new_bytes_list
-                if not change_flag:
-                    break
             merged_pretokenized_result.append(tuple(bytes_list))
         return merged_pretokenized_result
 
@@ -173,6 +177,8 @@ if __name__ == "__main__":
             encoded_text: list[int] = tiny_story_tokenizer.encode(line)
             tiny_story_tokenizer_openwrt_token_num += len(encoded_text)
     end_time: float = time.time()
+    print("total bytes: ", tiny_story_bytes_num + openwrt_bytes_num)
+    print("total time: ", end_time - start_time)
     print(f"Bytes per second: {(tiny_story_bytes_num + openwrt_bytes_num) / (end_time - start_time)}")
     tiny_story_tokenizer_overall_compression_ratio: float = (tiny_story_bytes_num + openwrt_bytes_num) / (tiny_story_tokenizer_tiny_story_token_num + tiny_story_tokenizer_openwrt_token_num) 
     openwrt_tokenizer_overall_compression_ratio: float = (openwrt_bytes_num + tiny_story_bytes_num) / (openwrt_tokenizer_openwrt_token_num + openwrt_tokenizer_tiny_story_token_num)
