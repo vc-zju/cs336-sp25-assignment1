@@ -2,6 +2,7 @@ import regex as re
 import ast
 import os
 import time
+import numpy as np
 
 from typing import Iterable, Iterator
 
@@ -147,48 +148,54 @@ class BPETokenizer:
 
 if __name__ == "__main__":
     dir_path: str = os.path.dirname(os.path.abspath(__file__))
-    vocab_filepath: str = os.path.join(dir_path, "../../tinystory_train_vocab.txt")
-    merges_filepath: str = os.path.join(dir_path, "../../tinystory_train_merges.txt")
-    special_tokens: list[str] = ["<|endoftext|>"]
-    tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
+    # vocab_filepath: str = os.path.join(dir_path, "../../tinystory_train_vocab.txt")
+    # merges_filepath: str = os.path.join(dir_path, "../../tinystory_train_merges.txt")
+    # special_tokens: list[str] = ["<|endoftext|>"]
+    # tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
+    # for data_txt in ["TinyStoriesV2-GPT4-valid.txt", "TinyStoriesV2-GPT4-train.txt"]:
+    #     print(f"Processing {data_txt}")
+    #     start_time: float = time.time()
+    #     with open(os.path.join(dir_path, f"../../data/{data_txt}"), "r") as f:
+    #         encoded_text = list(tiny_story_tokenizer.encode_iterable(f))
+    #     end_time: float = time.time()
+        
+    #     # Convert to uint16 numpy array
+    #     encoded_array = np.array(encoded_text, dtype=np.uint16)
+        
+    #     # Save as binary numpy file for efficient loading
+    #     output_filename = data_txt.replace(".txt", "_encoded.npy")
+    #     output_path = os.path.join(dir_path, f"../../data/{output_filename}")
+    #     np.save(output_path, encoded_array)
+        
+    #     print(f"Saved {len(encoded_array)} tokens to {output_filename}")
+    #     print(f"Processing time: {end_time - start_time:.2f}s")
+    #     print(f"Tokens per second: {len(encoded_array) / (end_time - start_time):.0f}")
+    #     print(f"File size: {encoded_array.nbytes / (1024*1024):.2f} MB")
+    #     print()
+    
     vocab_filepath: str = os.path.join(dir_path, "../../openwrt_vocab.txt")
     merges_filepath: str = os.path.join(dir_path, "../../openwrt_merges.txt")
     special_tokens: list[str] = ["<|endoftext|>"]
     openwrt_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
-    tiny_story_bytes_num: int = 0
-    tiny_story_tokenizer_tiny_story_token_num: int = 0
-    tiny_story_tokenizer_openwrt_token_num: int = 0
-    openwrt_bytes_num: int = 0
-    openwrt_tokenizer_openwrt_token_num: int = 0
-    openwrt_tokenizer_tiny_story_token_num: int = 0
-    start_time: float = time.time()
-    with open(os.path.join(dir_path, "../../data/tinystory_sample.txt"), "r") as f:
-        for line in f:
-            tiny_story_bytes_num += len(line.encode("utf-8"))
-            encoded_text: list[int] = tiny_story_tokenizer.encode(line)
-            tiny_story_tokenizer_tiny_story_token_num += len(encoded_text)
-            encoded_text: list[int] = openwrt_tokenizer.encode(line)
-            openwrt_tokenizer_tiny_story_token_num += len(encoded_text)
-    with open(os.path.join(dir_path, "../../data/owt_sample.txt"), "r") as f:
-        for line in f:
-            openwrt_bytes_num += len(line.encode("utf-8"))
-            encoded_text: list[int] = openwrt_tokenizer.encode(line)
-            openwrt_tokenizer_openwrt_token_num += len(encoded_text)
-            encoded_text: list[int] = tiny_story_tokenizer.encode(line)
-            tiny_story_tokenizer_openwrt_token_num += len(encoded_text)
-    end_time: float = time.time()
-    print("total bytes: ", tiny_story_bytes_num + openwrt_bytes_num)
-    print("total time: ", end_time - start_time)
-    print(f"Bytes per second: {(tiny_story_bytes_num + openwrt_bytes_num) / (end_time - start_time)}")
-    tiny_story_tokenizer_overall_compression_ratio: float = (tiny_story_bytes_num + openwrt_bytes_num) / (tiny_story_tokenizer_tiny_story_token_num + tiny_story_tokenizer_openwrt_token_num) 
-    openwrt_tokenizer_overall_compression_ratio: float = (openwrt_bytes_num + tiny_story_bytes_num) / (openwrt_tokenizer_openwrt_token_num + openwrt_tokenizer_tiny_story_token_num)
-    tiny_story_tokenizer_openwrt_compression_ratio: float =  openwrt_bytes_num / tiny_story_tokenizer_openwrt_token_num
-    openwrt_tokenizer_tiny_story_compression_ratio: float =  tiny_story_bytes_num / openwrt_tokenizer_tiny_story_token_num
-    tiny_story_tokenizer_tiny_story_compression_ratio: float =  tiny_story_bytes_num / tiny_story_tokenizer_tiny_story_token_num
-    openwrt_tokenizer_openwrt_compression_ratio: float =  openwrt_bytes_num / openwrt_tokenizer_openwrt_token_num
-    print(f"TinyStory tokenizer overall compression ratio: {tiny_story_tokenizer_overall_compression_ratio}")
-    print(f"OpenWrt tokenizer overall compression ratio: {openwrt_tokenizer_overall_compression_ratio}")
-    print(f"TinyStory tokenizer openwrt compression ratio: {tiny_story_tokenizer_openwrt_compression_ratio}")
-    print(f"OpenWrt tokenizer tiny story compression ratio: {openwrt_tokenizer_tiny_story_compression_ratio}")
-    print(f"TinyStory tokenizer tiny story compression ratio: {tiny_story_tokenizer_tiny_story_compression_ratio}")
-    print(f"OpenWrt tokenizer openwrt compression ratio: {openwrt_tokenizer_openwrt_compression_ratio}")
+    for data_txt in ["owt_valid.txt", "owt_train.txt"]:
+        print(f"Processing {data_txt}")
+        start_time: float = time.time()
+        with open(os.path.join(dir_path, f"../../data/{data_txt}"), "r") as f:
+            encoded_text = list(openwrt_tokenizer.encode_iterable(f))
+        end_time: float = time.time()
+        
+        # Convert to uint16 numpy array
+        encoded_array = np.array(encoded_text, dtype=np.uint16)
+        
+        # Save as binary numpy file for efficient loading
+        output_filename = data_txt.replace(".txt", "_encoded.npy")
+        output_path = os.path.join(dir_path, f"../../data/{output_filename}")
+        np.save(output_path, encoded_array)
+        
+        print(f"Saved {len(encoded_array)} tokens to {output_filename}")
+        print(f"Processing time: {end_time - start_time:.2f}s")
+        print(f"Tokens per second: {len(encoded_array) / (end_time - start_time):.0f}")
+        print(f"File size: {encoded_array.nbytes / (1024*1024):.2f} MB")
+        print()
+    
+    print("All files processed and saved as numpy uint16 arrays!")
