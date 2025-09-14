@@ -3,13 +3,16 @@ from __future__ import annotations
 import os
 from typing import IO, Any, BinaryIO
 from collections.abc import Iterable
+
+from torch.nn.modules import linear
 from jaxtyping import Float, Int
 
 import numpy.typing as npt
 import torch
 from torch import Tensor
 
-from cs336_basics import train_bpe, BPETokenizer
+from cs336_basics.bpe import train_bpe, BPETokenizer
+from cs336_basics.blocks import Linear
 
 
 def run_linear(
@@ -31,7 +34,9 @@ def run_linear(
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
 
-    raise NotImplementedError
+    linear_module: torch.nn.Module = Linear(d_in, d_out)
+    linear_module.W = torch.nn.Parameter(weights)
+    return linear_module(in_features)
 
 
 def run_embedding(
@@ -302,7 +307,7 @@ def run_transformer_lm(
         num_heads (int): Number of heads to use in multi-headed attention. `d_model` must be
             evenly divisible by `num_heads`.
         d_ff (int): Dimensionality of the feed-forward inner layer (section 3.3).
-        rope_theta (float): The RoPE $\Theta$ parameter.
+        rope_theta (float): The RoPE $\\Theta$ parameter.
         weights (dict[str, Tensor]):
             State dict of our reference implementation. {num_layers} refers to an
             integer between `0` and `num_layers - 1` (the layer index).
