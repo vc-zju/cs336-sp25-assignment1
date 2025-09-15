@@ -14,11 +14,9 @@ class BPETokenizer:
         merges: list[tuple[bytes, bytes]],
         special_tokens: list[str] | None = None,
     ) -> None:
-        self.__merges: list[tuple[bytes, bytes]] = merges
-        # Pre-compute merged bytes for performance
-        self.__merge_lookup: list[tuple[bytes, bytes, bytes]] = [
-            (bytes1, bytes2, bytes1 + bytes2) for bytes1, bytes2 in merges
-        ]
+        self.__merge_dict: dict[tuple[bytes, bytes], int] = {}
+        for i, (bytes1, bytes2) in enumerate(merges):
+            self.__merge_dict[(bytes1, bytes2)] = i
         self.__special_tokens: list[str] | None = special_tokens
         if self.__special_tokens is not None:
             self.__special_tokens = sorted(self.__special_tokens, reverse=True)
@@ -62,26 +60,19 @@ class BPETokenizer:
     def __merge(self, pretokenized_result: list[tuple[bytes]]) -> list[tuple[bytes]]:
         merged_pretokenized_result: list[tuple[bytes]] = []
         for res in pretokenized_result:
-            if len(res) == 1:
-                merged_pretokenized_result.append(res)
-                continue
             bytes_list: list[bytes] = list(res)
-            for (bytes1, bytes2, merged_bytes) in self.__merge_lookup:
-                new_bytes_list = []
-                i: int = 0
-                n: int = len(bytes_list)
-                found_merge: bool = False
-                while i < n:
-                    if i < n - 1 and bytes_list[i] == bytes1 and bytes_list[i + 1] == bytes2:
-                        new_bytes_list.append(merged_bytes)
-                        i += 2
-                        found_merge = True
-                    else:
-                        new_bytes_list.append(bytes_list[i])
-                        i += 1
-                # Only update bytes_list if we found a merge
-                if found_merge:
-                    bytes_list = new_bytes_list
+            while True:
+                merge_candidates = []
+                for i in range(len(bytes_list) - 1):
+                    try:
+                        pair_bytes = (bytes_list[i], bytes_list[i+1])
+                        merge_candidates.append( (self.__merge_dict[pair_bytes], i, bytes_list[i] + bytes_list[i+1]) )
+                    except KeyError:
+                        pass
+                if len(merge_candidates) == 0:
+                    break
+                best_merge = min(merge_candidates)
+                bytes_list[best_merge[1]:best_merge[1] + 2] = [best_merge[2]]
             merged_pretokenized_result.append(tuple(bytes_list))
         return merged_pretokenized_result
 
@@ -148,30 +139,31 @@ class BPETokenizer:
 
 if __name__ == "__main__":
     dir_path: str = os.path.dirname(os.path.abspath(__file__))
-    # vocab_filepath: str = os.path.join(dir_path, "../../tinystory_train_vocab.txt")
-    # merges_filepath: str = os.path.join(dir_path, "../../tinystory_train_merges.txt")
-    # special_tokens: list[str] = ["<|endoftext|>"]
-    # tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
-    # for data_txt in ["TinyStoriesV2-GPT4-valid.txt", "TinyStoriesV2-GPT4-train.txt"]:
-    #     print(f"Processing {data_txt}")
-    #     start_time: float = time.time()
-    #     with open(os.path.join(dir_path, f"../../data/{data_txt}"), "r") as f:
-    #         encoded_text = list(tiny_story_tokenizer.encode_iterable(f))
-    #     end_time: float = time.time()
+    vocab_filepath: str = os.path.join(dir_path, "../../tinystory_train_vocab.txt")
+    merges_filepath: str = os.path.join(dir_path, "../../tinystory_train_merges.txt")
+    special_tokens: list[str] = ["<|endoftext|>"]
+    tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
+
+    for data_txt in ["TinyStoriesV2-GPT4-valid.txt", "TinyStoriesV2-GPT4-train.txt"]:
+        print(f"Processing {data_txt}")
+        start_time: float = time.time()
+        with open(os.path.join(dir_path, f"../../data/{data_txt}"), "r") as f:
+            encoded_text = list(tiny_story_tokenizer.encode_iterable(f))
+        end_time: float = time.time()
         
-    #     # Convert to uint16 numpy array
-    #     encoded_array = np.array(encoded_text, dtype=np.uint16)
+        # Convert to uint16 numpy array
+        encoded_array = np.array(encoded_text, dtype=np.uint16)
         
-    #     # Save as binary numpy file for efficient loading
-    #     output_filename = data_txt.replace(".txt", "_encoded.npy")
-    #     output_path = os.path.join(dir_path, f"../../data/{output_filename}")
-    #     np.save(output_path, encoded_array)
+        # Save as binary numpy file for efficient loading
+        output_filename = data_txt.replace(".txt", "_encoded.npy")
+        output_path = os.path.join(dir_path, f"../../data/{output_filename}")
+        np.save(output_path, encoded_array)
         
-    #     print(f"Saved {len(encoded_array)} tokens to {output_filename}")
-    #     print(f"Processing time: {end_time - start_time:.2f}s")
-    #     print(f"Tokens per second: {len(encoded_array) / (end_time - start_time):.0f}")
-    #     print(f"File size: {encoded_array.nbytes / (1024*1024):.2f} MB")
-    #     print()
+        print(f"Saved {len(encoded_array)} tokens to {output_filename}")
+        print(f"Processing time: {end_time - start_time:.2f}s")
+        print(f"Tokens per second: {len(encoded_array) / (end_time - start_time):.0f}")
+        print(f"File size: {encoded_array.nbytes / (1024*1024):.2f} MB")
+        print()
     
     vocab_filepath: str = os.path.join(dir_path, "../../openwrt_vocab.txt")
     merges_filepath: str = os.path.join(dir_path, "../../openwrt_merges.txt")
