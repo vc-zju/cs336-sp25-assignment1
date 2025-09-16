@@ -15,7 +15,7 @@ class Linear(nn.Module):
         dtype: torch.dtype | None = None,
     ):
         super().__init__()
-        self.__std: float = math.sqrt(2 / (in_features + out_features))
+        std: float = math.sqrt(2 / (in_features + out_features))
         self.W: nn.Parameter = nn.Parameter(
             torch.empty(
                 (out_features, in_features),
@@ -25,7 +25,7 @@ class Linear(nn.Module):
             )
         )
         nn.init.trunc_normal_(
-            self.W, mean=0, std=self.__std, a=-3 * self.__std, b=3 * self.__std
+            self.W, mean=0, std=std, a=-3 * std, b=3 * std
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
