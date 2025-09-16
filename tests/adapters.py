@@ -9,10 +9,10 @@ from jaxtyping import Float, Int
 
 import numpy.typing as npt
 import torch
-from torch import Tensor
+from torch import Tensor, Value
 
 from cs336_basics.bpe import train_bpe, BPETokenizer
-from cs336_basics.blocks import Linear, Embedding, RMSNorm
+from cs336_basics.blocks import Linear, Embedding, RMSNorm, SwiGLU, silu
 
 
 def run_linear(
@@ -35,7 +35,7 @@ def run_linear(
     """
 
     linear_module: torch.nn.Module = Linear(d_in, d_out)
-    linear_module.W = torch.nn.Parameter(weights)
+    linear_module.weight.data = weights
     return linear_module(in_features)
 
 
@@ -59,7 +59,7 @@ def run_embedding(
     """
 
     embedding_module: torch.nn.Module = Embedding(vocab_size, d_model)
-    embedding_module.W = torch.nn.Parameter(weights)
+    embedding_module.weight.data = weights
     return embedding_module(token_ids)
 
 
@@ -89,10 +89,13 @@ def run_swiglu(
     # If your state dict keys match, you can use `load_state_dict()`
     # swiglu.load_state_dict(weights)
     # You can also manually assign the weights
-    # swiglu.w1.weight.data = w1_weight
-    # swiglu.w2.weight.data = w2_weight
-    # swiglu.w3.weight.data = w3_weight
-    raise NotImplementedError
+    swiglu: SwiGLU = SwiGLU(d_model)
+    if swiglu.d_ff != d_ff:
+        raise ValueError(f"swigu d_ff {swiglu.d_ff} is not equal to passed {d_ff}")
+    swiglu.w1.weight.data = w1_weight
+    swiglu.w2.weight.data = w2_weight
+    swiglu.w3.weight.data = w3_weight
+    return swiglu(in_features)
 
 
 def run_scaled_dot_product_attention(
@@ -388,7 +391,7 @@ def run_rmsnorm(
         RMSNorm of the `in_features`.
     """
     rms_norm: torch.nn.Module = RMSNorm(d_model, eps)
-    rms_norm.g = torch.nn.Parameter(weights)
+    rms_norm.g.data = weights
     return rms_norm(in_features)
 
 
@@ -403,7 +406,7 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
         Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
         SiLU to each element.
     """
-    raise NotImplementedError
+    return silu(in_features)
 
 
 def run_get_batch(
