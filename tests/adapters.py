@@ -13,6 +13,7 @@ from torch import Tensor, Value
 
 from cs336_basics.bpe import train_bpe, BPETokenizer
 from cs336_basics.blocks import Linear, Embedding, RMSNorm, SwiGLU, silu, RotaryPositionalEmbedding
+from cs336_basics.functions import softmax
 
 
 def run_linear(
@@ -447,7 +448,7 @@ def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, "
         Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
         softmax normalizing the specified `dim`.
     """
-    raise NotImplementedError
+    return softmax(in_features, dim)
 
 
 def run_cross_entropy(
