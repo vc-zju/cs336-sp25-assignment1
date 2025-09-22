@@ -12,7 +12,7 @@ import torch
 from torch import Tensor, Value
 
 from cs336_basics.bpe import train_bpe, BPETokenizer
-from cs336_basics.blocks import Linear, Embedding, RMSNorm, SwiGLU, silu
+from cs336_basics.blocks import Linear, Embedding, RMSNorm, SwiGLU, silu, RotaryPositionalEmbedding
 
 
 def run_linear(
@@ -212,7 +212,9 @@ def run_rope(
     Returns:
         Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
     """
-    raise NotImplementedError
+    
+    rotary_positional_embedding: torch.nn.Module = RotaryPositionalEmbedding(theta, d_k, max_seq_len)
+    return rotary_positional_embedding(in_query_or_key, token_positions)
 
 
 def run_transformer_block(
