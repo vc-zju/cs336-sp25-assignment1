@@ -13,7 +13,7 @@ from torch import Tensor, Value
 
 from cs336_basics.bpe import train_bpe, BPETokenizer
 from cs336_basics.blocks import Linear, Embedding, RMSNorm, SwiGLU, silu, RotaryPositionalEmbedding
-from cs336_basics.functions import softmax
+from cs336_basics.functions import softmax, scaled_dot_product_attention
 
 
 def run_linear(
@@ -117,7 +117,7 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    raise NotImplementedError
+    return scaled_dot_product_attention(Q, K, V, mask)
 
 
 def run_multihead_self_attention(

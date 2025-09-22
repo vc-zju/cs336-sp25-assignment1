@@ -1,8 +1,6 @@
 import torch
 import torch.nn as nn
 
-from typing import Optional
-
 class RotaryPositionalEmbedding(nn.Module):
 
     def __calculate_rotation_matrix(self, theta: float, d_k: int, max_seq_len: int, device: torch.device | None) -> torch.Tensor:
