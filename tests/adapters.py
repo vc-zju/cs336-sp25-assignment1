@@ -152,9 +152,7 @@ def run_multihead_self_attention(
         implementation with the given QKV projection weights and input features.
     """
     multihead_self_attention: MultiheadSelfAttention = MultiheadSelfAttention(d_model, num_heads)
-    multihead_self_attention.q_proj.weight.data = q_proj_weight
-    multihead_self_attention.k_proj.weight.data = k_proj_weight
-    multihead_self_attention.v_proj.weight.data = v_proj_weight
+    multihead_self_attention.qkv_proj.weight.data = torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0)
     multihead_self_attention.o_proj.weight.data = o_proj_weight
     return multihead_self_attention(in_features)
 

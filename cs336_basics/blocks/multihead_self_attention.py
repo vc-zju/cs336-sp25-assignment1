@@ -17,9 +17,7 @@ class MultiheadSelfAttention(nn.Module):
         self.d_model: int = d_model
         self.num_heads: int = num_heads
         assert d_model % num_heads == 0
-        self.q_proj: Linear = Linear(d_model, d_model)
-        self.k_proj: Linear = Linear(d_model, d_model)
-        self.v_proj: Linear = Linear(d_model, d_model)
+        self.qkv_proj: Linear = Linear(d_model, 3 * d_model)
         self.o_proj: Linear = Linear(d_model, d_model)
 
         
@@ -27,9 +25,10 @@ class MultiheadSelfAttention(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         assert x.shape[-1] == self.d_model
         seq_len: int =  x.shape[-2]
-        q_chunks: list[torch.Tensor] = torch.chunk(self.q_proj(x), self.num_heads, dim=-1)
-        k_chunks: list[torch.Tensor] = torch.chunk(self.k_proj(x), self.num_heads, dim=-1)
-        v_chunks: list[torch.Tensor] = torch.chunk(self.v_proj(x), self.num_heads, dim=-1)
+        q, k, v = torch.chunk(self.qkv_proj(x), 3, dim=-1)
+        q_chunks: list[torch.Tensor] = torch.chunk(q, self.num_heads, dim=-1)
+        k_chunks: list[torch.Tensor] = torch.chunk(k, self.num_heads, dim=-1)
+        v_chunks: list[torch.Tensor] = torch.chunk(v, self.num_heads, dim=-1)
         mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len))
         output_chunks: list[torch.Tensor] = []
         for i in range(self.num_heads):
