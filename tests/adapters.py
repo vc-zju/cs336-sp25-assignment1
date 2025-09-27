@@ -12,7 +12,7 @@ import torch
 from torch import Tensor, Value
 
 from cs336_basics.bpe import train_bpe, BPETokenizer
-from cs336_basics.blocks import Linear, Embedding, RMSNorm, SwiGLU, silu, RotaryPositionalEmbedding, MultiheadSelfAttention
+from cs336_basics.blocks import *
 from cs336_basics.functions import softmax, scaled_dot_product_attention
 
 
@@ -194,7 +194,10 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_out"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    multihead_self_attention_with_rope: MultiheadSelfAttentionWithRope = MultiheadSelfAttentionWithRope(d_model, num_heads, max_seq_len, theta)
+    multihead_self_attention_with_rope.qkv_proj.weight.data = torch.cat([q_proj_weight, k_proj_weight, v_proj_weight], dim=0)
+    multihead_self_attention_with_rope.o_proj.weight.data = o_proj_weight
+    return multihead_self_attention_with_rope(in_features, token_positions)
 
 
 def run_rope(

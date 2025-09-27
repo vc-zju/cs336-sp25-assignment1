@@ -24,6 +24,7 @@ class RotaryPositionalEmbedding(nn.Module):
 
     def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
         res = torch.empty_like(x)
+        token_positions = token_positions.view(-1)
         for token_position in token_positions:
             token_position = int(token_position)
             cos_tensor: torch.Tensor = self.cached_rotation_matrix[2 * token_position]

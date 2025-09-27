@@ -12,26 +12,25 @@ class MultiheadSelfAttention(nn.Module):
         self,
         d_model: int,
         num_heads: int,
+        device: torch.device | None = None,
+        dtype: torch.dtype | None = None,
     ):
         super().__init__()
         self.d_model: int = d_model
         self.num_heads: int = num_heads
         assert d_model % num_heads == 0
-        self.qkv_proj: Linear = Linear(d_model, 3 * d_model)
-        self.o_proj: Linear = Linear(d_model, d_model)
+        self.qkv_proj: Linear = Linear(d_model, 3 * d_model, device=device, dtype=dtype)
+        self.o_proj: Linear = Linear(d_model, d_model, device=device, dtype=dtype)
 
         
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         assert x.shape[-1] == self.d_model
         seq_len: int =  x.shape[-2]
         q, k, v = torch.chunk(self.qkv_proj(x), 3, dim=-1)
-        q_chunks: list[torch.Tensor] = torch.chunk(q, self.num_heads, dim=-1)
-        k_chunks: list[torch.Tensor] = torch.chunk(k, self.num_heads, dim=-1)
-        v_chunks: list[torch.Tensor] = torch.chunk(v, self.num_heads, dim=-1)
+        q = rearrange(q, "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim", num_heads=self.num_heads)
+        k = rearrange(k, "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim", num_heads=self.num_heads)
+        v = rearrange(v, "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim", num_heads=self.num_heads)
         mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len))
-        output_chunks: list[torch.Tensor] = []
-        for i in range(self.num_heads):
-            output_chunks.append(scaled_dot_product_attention(q_chunks[i], k_chunks[i], v_chunks[i], mask))
-        output: torch.Tensor = torch.cat(output_chunks, dim=-1)
+        output: torch.Tensor = scaled_dot_product_attention(q, k, v, mask)
+        output = rearrange(output, "... num_heads seq_len head_dim -> ... seq_len (num_heads head_dim)", num_heads=self.num_heads)
         return self.o_proj(output)
