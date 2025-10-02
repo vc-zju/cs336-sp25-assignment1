@@ -90,9 +90,7 @@ def run_swiglu(
     # If your state dict keys match, you can use `load_state_dict()`
     # swiglu.load_state_dict(weights)
     # You can also manually assign the weights
-    swiglu: SwiGLU = SwiGLU(d_model)
-    if swiglu.d_ff != d_ff:
-        raise ValueError(f"swigu d_ff {swiglu.d_ff} is not equal to passed {d_ff}")
+    swiglu: SwiGLU = SwiGLU(d_model, d_ff)
     swiglu.w1.weight.data = w1_weight
     swiglu.w2.weight.data = w2_weight
     swiglu.w3.weight.data = w3_weight
@@ -294,7 +292,16 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    raise NotImplementedError
+    transformer_block: TransformerBlock = TransformerBlock(d_model, num_heads, d_ff, max_seq_len, theta)
+    transformer_block.attn.qkv_proj.weight.data = torch.cat([weights["attn.q_proj.weight"], weights["attn.k_proj.weight"], weights["attn.v_proj.weight"]], dim=0)
+    transformer_block.attn.o_proj.weight.data = weights["attn.output_proj.weight"]
+    transformer_block.rms_norm1.g.data = weights["ln1.weight"]
+    transformer_block.swi_glu.w1.weight.data = weights["ffn.w1.weight"]
+    transformer_block.swi_glu.w2.weight.data = weights["ffn.w2.weight"]
+    transformer_block.swi_glu.w3.weight.data = weights["ffn.w3.weight"]
+    transformer_block.rms_norm2.g.data = weights["ln2.weight"]
+    return transformer_block(in_features)
+
 
 
 def run_transformer_lm(

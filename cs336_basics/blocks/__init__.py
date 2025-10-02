@@ -5,5 +5,16 @@ from .multihead_self_attention_with_rope import MultiheadSelfAttentionWithRope
 from .rms_norm import RMSNorm
 from .swi_glu import SwiGLU, silu
 from .rope import RotaryPositionalEmbedding
+from .transformer_block import TransformerBlock
 
-__all__ = ["Linear", "Embedding", "RMSNorm", "SwiGLU", "silu", "RotaryPositionalEmbedding", "MultiheadSelfAttention", "MultiheadSelfAttentionWithRope"]
+__all__ = [
+    "Linear",
+    "Embedding",
+    "RMSNorm",
+    "SwiGLU",
+    "silu",
+    "RotaryPositionalEmbedding",
+    "MultiheadSelfAttention",
+    "MultiheadSelfAttentionWithRope",
+    "TransformerBlock",
+]

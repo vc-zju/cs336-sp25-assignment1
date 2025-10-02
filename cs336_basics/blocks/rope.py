@@ -1,6 +1,8 @@
 import torch
 import torch.nn as nn
 
+from typing import Optional
+
 class RotaryPositionalEmbedding(nn.Module):
 
     def __calculate_rotation_matrix(self, theta: float, d_k: int, max_seq_len: int, device: torch.device | None) -> torch.Tensor:
@@ -22,7 +24,10 @@ class RotaryPositionalEmbedding(nn.Module):
         assert d_k % 2 == 0
         self.register_buffer("cached_rotation_matrix", self.__calculate_rotation_matrix(theta, d_k, max_seq_len, device), persistent=False)
 
-    def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, token_positions: Optional[torch.Tensor]) -> torch.Tensor:
+        if token_positions is None:
+            seq_len: int = x.shape[-2]
+            token_positions = torch.arange(end=seq_len)
         res = torch.empty_like(x)
         token_positions = token_positions.view(-1)
         for token_position in token_positions:
