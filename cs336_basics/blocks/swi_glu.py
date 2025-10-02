@@ -3,8 +3,10 @@ import torch.nn as nn
 
 from .linear_module import Linear
 
+
 def silu(x: torch.Tensor) -> torch.Tensor:
     return x * torch.sigmoid(x)
+
 
 class SwiGLU(nn.Module):
 

@@ -1,10 +1,11 @@
-import regex as re
 import ast
 import os
 import time
-import numpy as np
-
 from typing import Iterable, Iterator
+
+import numpy as np
+import regex as re
+
 
 class BPETokenizer:
 
@@ -24,7 +25,9 @@ class BPETokenizer:
         self.__bytes_to_tokenid: dict[bytes, int] = {}
         for token_id, token_bytes in vocab.items():
             self.__bytes_to_tokenid[token_bytes] = token_id
-        new_index: int = len(self.__bytes_to_tokenid) # assume token id is continuous and start from 0
+        new_index: int = len(
+            self.__bytes_to_tokenid
+        )  # assume token id is continuous and start from 0
         if special_tokens is not None:
             for special_token in special_tokens:
                 special_token_bytes: bytes = special_token.encode("utf-8")
@@ -33,12 +36,18 @@ class BPETokenizer:
                     self.__tokenid_to_bytes[new_index] = special_token_bytes
                     new_index += 1
 
-    def __encode_pretokenize(self, text: str, special_tokens: list[str] | None) -> list[tuple[bytes]]:
+    def __encode_pretokenize(
+        self, text: str, special_tokens: list[str] | None
+    ) -> list[tuple[bytes]]:
         pretokenized_result: list[tuple[bytes]] = []
         if special_tokens is None:
             special_tokens = []
-        special_tokens_stripped_pattern: str = "|".join([re.escape(special_token) for special_token in special_tokens])
-        if special_tokens_stripped_pattern: # Handle empty pattern case (no special tokens)
+        special_tokens_stripped_pattern: str = "|".join(
+            [re.escape(special_token) for special_token in special_tokens]
+        )
+        if (
+            special_tokens_stripped_pattern
+        ):  # Handle empty pattern case (no special tokens)
             docs = re.split(f"({special_tokens_stripped_pattern})", text)
         else:
             docs = [text]  # Process entire content as single document
@@ -47,7 +56,9 @@ class BPETokenizer:
             if doc in special_tokens:
                 pretokenized_result.append((doc.encode("utf-8"),))
                 continue
-            pattern = re.compile(r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""")
+            pattern = re.compile(
+                r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+            )
             for match in re.finditer(pattern, doc):
                 matched_str: str = match.group()
                 encoded_str: bytes = matched_str.encode("utf-8")
@@ -65,28 +76,39 @@ class BPETokenizer:
                 merge_candidates = []
                 for i in range(len(bytes_list) - 1):
                     try:
-                        pair_bytes = (bytes_list[i], bytes_list[i+1])
-                        merge_candidates.append( (self.__merge_dict[pair_bytes], i, bytes_list[i] + bytes_list[i+1]) )
+                        pair_bytes = (bytes_list[i], bytes_list[i + 1])
+                        merge_candidates.append(
+                            (
+                                self.__merge_dict[pair_bytes],
+                                i,
+                                bytes_list[i] + bytes_list[i + 1],
+                            )
+                        )
                     except KeyError:
                         pass
                 if len(merge_candidates) == 0:
                     break
                 best_merge = min(merge_candidates)
-                bytes_list[best_merge[1]:best_merge[1] + 2] = [best_merge[2]]
+                bytes_list[best_merge[1] : best_merge[1] + 2] = [best_merge[2]]
             merged_pretokenized_result.append(tuple(bytes_list))
         return merged_pretokenized_result
 
     @classmethod
-    def from_files(cls, vocab_filepath: str, merges_filepath: str, special_tokens: list[str] | None = None) -> "BPETokenizer":
+    def from_files(
+        cls,
+        vocab_filepath: str,
+        merges_filepath: str,
+        special_tokens: list[str] | None = None,
+    ) -> "BPETokenizer":
         # Parse vocab file
         vocab: dict[int, bytes] = {}
-        with open(vocab_filepath, 'r', encoding='utf-8') as f:
+        with open(vocab_filepath, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line:
                     continue
                 # Split at first space to separate token_id from bytes literal
-                parts = line.split(' ', 1)
+                parts = line.split(" ", 1)
                 if len(parts) != 2:
                     continue
                 token_id = int(parts[0])
@@ -94,10 +116,10 @@ class BPETokenizer:
                 # Use ast.literal_eval to safely parse the bytes literal
                 token_bytes = ast.literal_eval(bytes_literal)
                 vocab[token_id] = token_bytes
-        
-        # Parse merges file  
+
+        # Parse merges file
         merges: list[tuple[bytes, bytes]] = []
-        with open(merges_filepath, 'r', encoding='utf-8') as f:
+        with open(merges_filepath, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line:
@@ -114,12 +136,16 @@ class BPETokenizer:
                 bytes1 = ast.literal_eval(bytes1_literal)
                 bytes2 = ast.literal_eval(bytes2_literal)
                 merges.append((bytes1, bytes2))
-        
+
         return cls(vocab, merges, special_tokens)
 
     def encode(self, text: str) -> list[int]:
-        pretokenized_result: list[tuple[bytes]] = self.__encode_pretokenize(text, self.__special_tokens)
-        merged_pretokenized_result: list[tuple[bytes]] = self.__merge(pretokenized_result)
+        pretokenized_result: list[tuple[bytes]] = self.__encode_pretokenize(
+            text, self.__special_tokens
+        )
+        merged_pretokenized_result: list[tuple[bytes]] = self.__merge(
+            pretokenized_result
+        )
         token_ids: list[int] = []
         for tuple_bytes in merged_pretokenized_result:
             for token_bytes in tuple_bytes:
@@ -132,17 +158,20 @@ class BPETokenizer:
             yield from token_ids
 
     def decode(self, ids: list[int]) -> str:
-        all_bytes: bytes = b''
+        all_bytes: bytes = b""
         for id in ids:
             all_bytes += self.__tokenid_to_bytes[id]
         return all_bytes.decode("utf-8", errors="replace")
+
 
 if __name__ == "__main__":
     dir_path: str = os.path.dirname(os.path.abspath(__file__))
     vocab_filepath: str = os.path.join(dir_path, "../../tinystory_train_vocab.txt")
     merges_filepath: str = os.path.join(dir_path, "../../tinystory_train_merges.txt")
     special_tokens: list[str] = ["<|endoftext|>"]
-    tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
+    tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(
+        vocab_filepath, merges_filepath, special_tokens
+    )
 
     for data_txt in ["TinyStoriesV2-GPT4-valid.txt", "TinyStoriesV2-GPT4-train.txt"]:
         print(f"Processing {data_txt}")
@@ -150,44 +179,46 @@ if __name__ == "__main__":
         with open(os.path.join(dir_path, f"../../data/{data_txt}"), "r") as f:
             encoded_text = list(tiny_story_tokenizer.encode_iterable(f))
         end_time: float = time.time()
-        
+
         # Convert to uint16 numpy array
         encoded_array = np.array(encoded_text, dtype=np.uint16)
-        
+
         # Save as binary numpy file for efficient loading
         output_filename = data_txt.replace(".txt", "_encoded.npy")
         output_path = os.path.join(dir_path, f"../../data/{output_filename}")
         np.save(output_path, encoded_array)
-        
+
         print(f"Saved {len(encoded_array)} tokens to {output_filename}")
         print(f"Processing time: {end_time - start_time:.2f}s")
         print(f"Tokens per second: {len(encoded_array) / (end_time - start_time):.0f}")
         print(f"File size: {encoded_array.nbytes / (1024*1024):.2f} MB")
         print()
-    
+
     vocab_filepath: str = os.path.join(dir_path, "../../openwrt_vocab.txt")
     merges_filepath: str = os.path.join(dir_path, "../../openwrt_merges.txt")
     special_tokens: list[str] = ["<|endoftext|>"]
-    openwrt_tokenizer: BPETokenizer = BPETokenizer.from_files(vocab_filepath, merges_filepath, special_tokens)
+    openwrt_tokenizer: BPETokenizer = BPETokenizer.from_files(
+        vocab_filepath, merges_filepath, special_tokens
+    )
     for data_txt in ["owt_valid.txt", "owt_train.txt"]:
         print(f"Processing {data_txt}")
         start_time: float = time.time()
         with open(os.path.join(dir_path, f"../../data/{data_txt}"), "r") as f:
             encoded_text = list(openwrt_tokenizer.encode_iterable(f))
         end_time: float = time.time()
-        
+
         # Convert to uint16 numpy array
         encoded_array = np.array(encoded_text, dtype=np.uint16)
-        
+
         # Save as binary numpy file for efficient loading
         output_filename = data_txt.replace(".txt", "_encoded.npy")
         output_path = os.path.join(dir_path, f"../../data/{output_filename}")
         np.save(output_path, encoded_array)
-        
+
         print(f"Saved {len(encoded_array)} tokens to {output_filename}")
         print(f"Processing time: {end_time - start_time:.2f}s")
         print(f"Tokens per second: {len(encoded_array) / (end_time - start_time):.0f}")
         print(f"File size: {encoded_array.nbytes / (1024*1024):.2f} MB")
         print()
-    
+
     print("All files processed and saved as numpy uint16 arrays!")
