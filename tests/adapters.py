@@ -383,7 +383,20 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
-    raise NotImplementedError
+    transformer_lm: TransformerLM = TransformerLM(vocab_size, context_length, d_model, num_layers, num_heads, d_ff, rope_theta)
+    transformer_lm.embedding.weight.data = weights["token_embeddings.weight"]
+    for i in range(num_layers):
+        transformer_block: TransformerBlock = transformer_lm.transformer_blocks[i]
+        transformer_block.attn.qkv_proj.weight.data = torch.cat([weights[f"layers.{i}.attn.q_proj.weight"], weights[f"layers.{i}.attn.k_proj.weight"], weights[f"layers.{i}.attn.v_proj.weight"]], dim=0)
+        transformer_block.attn.o_proj.weight.data = weights[f"layers.{i}.attn.output_proj.weight"]
+        transformer_block.rms_norm1.g.data = weights[f"layers.{i}.ln1.weight"]
+        transformer_block.swi_glu.w1.weight.data = weights[f"layers.{i}.ffn.w1.weight"]
+        transformer_block.swi_glu.w2.weight.data = weights[f"layers.{i}.ffn.w2.weight"]
+        transformer_block.swi_glu.w3.weight.data = weights[f"layers.{i}.ffn.w3.weight"]
+        transformer_block.rms_norm2.g.data = weights[f"layers.{i}.ln2.weight"]
+    transformer_lm.rms_norm.g.data = weights["ln_final.weight"]
+    transformer_lm.output_linear.weight.data = weights["lm_head.weight"]
+    return transformer_lm(in_indices)
 
 
 def run_rmsnorm(

@@ -6,6 +6,7 @@ from .rms_norm import RMSNorm
 from .swi_glu import SwiGLU, silu
 from .rope import RotaryPositionalEmbedding
 from .transformer_block import TransformerBlock
+from .transformer_lm import TransformerLM
 
 __all__ = [
     "Linear",
@@ -17,4 +18,5 @@ __all__ = [
     "MultiheadSelfAttention",
     "MultiheadSelfAttentionWithRope",
     "TransformerBlock",
+    "TransformerLM"
 ]
