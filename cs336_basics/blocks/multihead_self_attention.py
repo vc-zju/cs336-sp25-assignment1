@@ -1,8 +1,9 @@
 import torch
 import torch.nn as nn
+from einops import rearrange
+
 from cs336_basics.functions.scaled_dot_product_attention import \
     scaled_dot_product_attention
-from einops import rearrange
 
 from .linear_module import Linear
 

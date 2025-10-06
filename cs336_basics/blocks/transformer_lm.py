@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+
 from cs336_basics.functions.softmax import softmax
 
 from .embedding_module import Embedding

@@ -2,8 +2,9 @@ from typing import Optional
 
 import torch
 import torch.nn as nn
-from cs336_basics.functions import scaled_dot_product_attention
 from einops import rearrange
+
+from cs336_basics.functions import scaled_dot_product_attention
 
 from .linear_module import Linear
 from .rope import RotaryPositionalEmbedding

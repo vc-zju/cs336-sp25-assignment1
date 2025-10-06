@@ -14,6 +14,7 @@ from torch import Tensor, Value
 from cs336_basics.bpe import train_bpe, BPETokenizer
 from cs336_basics.blocks import *
 from cs336_basics.functions import softmax, scaled_dot_product_attention, cross_entropy
+from cs336_basics.optimizer import AdamW, SGD
 
 
 def run_linear(
@@ -511,7 +512,7 @@ def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
-    raise NotImplementedError
+    return AdamW
 
 
 def run_get_lr_cosine_schedule(
