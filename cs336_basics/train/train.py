@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""
+CS336 Assignment 1 - Main Training Script
+
+This script trains a Transformer language model using all the components implemented
+in the assignment. It provides configurable hyperparameters, memory-efficient
+data loading, checkpointing, and comprehensive logging.
+"""
+
+import argparse
+import os
+from typing import Optional, Tuple
+import time
+
+import numpy as np
+import torch
+from tqdm import tqdm
+
+try:
+    import wandb
+    WANDB_AVAILABLE = True
+except ImportError:
+    WANDB_AVAILABLE = False
+    print("Warning: wandb not available. Logging to console only.")
+
+from cs336_basics.blocks import TransformerLM
+from cs336_basics.optimizer import AdamW
+from cs336_basics.functions import (
+    data_loading,
+    cross_entropy,
+    lr_cosine_schedule,
+    gradient_clipping,
+    save_checkpoint,
+    load_checkpoint,
+)
+
+
+class TrainingConfig:
+    """Configuration class for training hyperparameters."""
+    
+    def __init__(self):
+        # Model hyperparameters
+        self.vocab_size: int = 32000
+        self.context_length: int = 1024
+        self.d_model: int = 768
+        self.num_layers: int = 12
+        self.num_heads: int = 12
+        self.d_ff: int = 3072
+        self.rope_theta: float = 10000.0
+        
+        # Training hyperparameters
+        self.batch_size: int = 8
+        self.max_iters: int = 10000
+        self.learning_rate: float = 3e-4
+        self.min_learning_rate: float = 3e-5
+        self.warmup_iters: int = 1000
+        self.cosine_cycle_iters: int = 8000
+        self.weight_decay: float = 0.1
+        self.beta1: float = 0.9
+        self.beta2: float = 0.95
+        self.grad_clip: float = 1.0
+        
+        # Data paths
+        self.train_data_path: str = "data/TinyStoriesV2-GPT4-train_encoded.npy"
+        self.val_data_path: str = "data/TinyStoriesV2-GPT4-valid_encoded.npy"
+        
+        # Logging and checkpointing
+        self.log_interval: int = 100
+        self.eval_interval: int = 500
+        self.eval_iters: int = 50
+        self.checkpoint_interval: int = 1000
+        self.checkpoint_dir: str = "checkpoints"
+        
+        # Device and precision
+        self.device: str = "cuda" if torch.cuda.is_available() else "cpu"
+        self.dtype: str = "float32"
+        
+        # Weights & Biases
+        self.use_wandb: bool = True
+        self.wandb_project: str = "cs336-assignment1"
+        self.wandb_run_name: Optional[str] = None
+
+
+def parse_args() -> TrainingConfig:
+    """Parse command line arguments and return training configuration."""
+    parser = argparse.ArgumentParser(description="Train Transformer Language Model")
+    
+    # Model architecture
+    model_group = parser.add_argument_group("Model Architecture")
+    model_group.add_argument("--vocab-size", type=int, default=32000, help="Vocabulary size")
+    model_group.add_argument("--context-length", type=int, default=1024, help="Context length")
+    model_group.add_argument("--d-model", type=int, default=768, help="Model dimension")
+    model_group.add_argument("--num-layers", type=int, default=12, help="Number of layers")
+    model_group.add_argument("--num-heads", type=int, default=12, help="Number of attention heads")
+    model_group.add_argument("--d-ff", type=int, default=3072, help="Feedforward dimension")
+    model_group.add_argument("--rope-theta", type=float, default=10000.0, help="RoPE theta parameter")
+    
+    # Training parameters
+    train_group = parser.add_argument_group("Training Parameters")
+    train_group.add_argument("--batch-size", type=int, default=8, help="Batch size")
+    train_group.add_argument("--max-iters", type=int, default=10000, help="Maximum iterations")
+    train_group.add_argument("--learning-rate", type=float, default=3e-4, help="Peak learning rate")
+    train_group.add_argument("--min-learning-rate", type=float, default=3e-5, help="Minimum learning rate")
+    train_group.add_argument("--warmup-iters", type=int, default=1000, help="Warmup iterations")
+    train_group.add_argument("--cosine-cycle-iters", type=int, default=8000, help="Cosine schedule cycle iterations")
+    train_group.add_argument("--weight-decay", type=float, default=0.1, help="Weight decay")
+    train_group.add_argument("--beta1", type=float, default=0.9, help="Adam beta1")
+    train_group.add_argument("--beta2", type=float, default=0.95, help="Adam beta2")
+    train_group.add_argument("--grad-clip", type=float, default=1.0, help="Gradient clipping norm")
+    
+    # Data paths
+    data_group = parser.add_argument_group("Data Paths")
+    data_group.add_argument("--train-data", type=str, default="data/TinyStoriesV2-GPT4-train_encoded.npy",
+                           help="Path to training data (.npy file)")
+    data_group.add_argument("--val-data", type=str, default="data/TinyStoriesV2-GPT4-valid_encoded.npy",
+                           help="Path to validation data (.npy file)")
+    
+    # Logging and checkpointing
+    log_group = parser.add_argument_group("Logging and Checkpointing")
+    log_group.add_argument("--log-interval", type=int, default=100, help="Log every N iterations")
+    log_group.add_argument("--eval-interval", type=int, default=500, help="Evaluate every N iterations")
+    log_group.add_argument("--eval-iters", type=int, default=50, help="Number of validation batches")
+    log_group.add_argument("--checkpoint-interval", type=int, default=1000, help="Checkpoint every N iterations")
+    log_group.add_argument("--checkpoint-dir", type=str, default="checkpoints", help="Checkpoint directory")
+    log_group.add_argument("--resume-from", type=str, help="Resume training from checkpoint")
+    
+    # Device and precision
+    device_group = parser.add_argument_group("Device and Precision")
+    device_group.add_argument("--device", type=str, default="auto", 
+                             choices=["auto", "cuda", "cpu"], help="Device to use")
+    device_group.add_argument("--dtype", type=str, default="float32",
+                             choices=["float32", "float16", "bfloat16"], help="Data type")
+    
+    # Weights & Biases
+    wandb_group = parser.add_argument_group("Weights & Biases")
+    wandb_group.add_argument("--use-wandb", action="store_true", help="Use Weights & Biases logging")
+    wandb_group.add_argument("--wandb-project", type=str, default="cs336-assignment1", help="wandb project name")
+    wandb_group.add_argument("--wandb-run-name", type=str, help="wandb run name")
+    wandb_group.add_argument("--no-wandb", action="store_true", help="Disable Weights & Biases logging")
+    
+    args = parser.parse_args()
+    
+    # Create config object
+    config = TrainingConfig()
+    
+    # Update config with parsed arguments
+    config.vocab_size = args.vocab_size
+    config.context_length = args.context_length
+    config.d_model = args.d_model
+    config.num_layers = args.num_layers
+    config.num_heads = args.num_heads
+    config.d_ff = args.d_ff
+    config.rope_theta = args.rope_theta
+    
+    config.batch_size = args.batch_size
+    config.max_iters = args.max_iters
+    config.learning_rate = args.learning_rate
+    config.min_learning_rate = args.min_learning_rate
+    config.warmup_iters = args.warmup_iters
+    config.cosine_cycle_iters = args.cosine_cycle_iters
+    config.weight_decay = args.weight_decay
+    config.beta1 = args.beta1
+    config.beta2 = args.beta2
+    config.grad_clip = args.grad_clip
+    
+    config.train_data_path = args.train_data
+    config.val_data_path = args.val_data
+    
+    config.log_interval = args.log_interval
+    config.eval_interval = args.eval_interval
+    config.eval_iters = args.eval_iters
+    config.checkpoint_interval = args.checkpoint_interval
+    config.checkpoint_dir = args.checkpoint_dir
+    
+    if args.device == "auto":
+        config.device = "cuda" if torch.cuda.is_available() else "cpu"
+    else:
+        config.device = args.device
+    config.dtype = args.dtype
+    
+    config.use_wandb = args.use_wandb and not args.no_wandb and WANDB_AVAILABLE
+    config.wandb_project = args.wandb_project
+    config.wandb_run_name = args.wandb_run_name
+    
+    return config, args.resume_from
+
+
+def setup_logging(config: TrainingConfig) -> None:
+    """Set up logging with Weights & Biases if available."""
+    if config.use_wandb:
+        wandb.init(
+            project=config.wandb_project,
+            name=config.wandb_run_name,
+            config=vars(config)
+        )
+        print("Initialized Weights & Biases logging")
+    else:
+        print("Using console logging only")
+
+
+def load_datasets(config: TrainingConfig) -> Tuple[np.memmap, np.memmap]:
+    """Load training and validation datasets using memory mapping."""
+    print(f"Loading training data from {config.train_data_path}")
+    train_data = np.memmap(config.train_data_path, dtype=np.int32, mode='r')
+    print(f"Training data shape: {train_data.shape}")
+    
+    print(f"Loading validation data from {config.val_data_path}")
+    val_data = np.memmap(config.val_data_path, dtype=np.int32, mode='r')
+    print(f"Validation data shape: {val_data.shape}")
+    
+    return train_data, val_data
+
+
+def create_model(config: TrainingConfig) -> TransformerLM:
+    """Create and initialize the transformer model."""
+    # Convert string dtype to torch dtype
+    if config.dtype == "float16":
+        dtype = torch.float16
+    elif config.dtype == "bfloat16":
+        dtype = torch.bfloat16
+    else:
+        dtype = torch.float32
+    
+    device = torch.device(config.device)
+    
+    model = TransformerLM(
+        vocab_size=config.vocab_size,
+        context_length=config.context_length,
+        d_model=config.d_model,
+        num_layers=config.num_layers,
+        num_heads=config.num_heads,
+        d_ff=config.d_ff,
+        rope_theta=config.rope_theta,
+        device=device,
+        dtype=dtype,
+    )
+    
+    # Count parameters
+    total_params = sum(p.numel() for p in model.parameters())
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    
+    print(f"Model created with {total_params:,} total parameters ({trainable_params:,} trainable)")
+    
+    return model
+
+
+def create_optimizer(model: TransformerLM, config: TrainingConfig) -> AdamW:
+    """Create optimizer with proper parameter groups."""
+    # Separate parameters that should and shouldn't have weight decay
+    decay_params = []
+    no_decay_params = []
+    
+    for name, param in model.named_parameters():
+        if param.requires_grad:
+            # Don't apply weight decay to bias terms and layer norms
+            if "bias" in name or "norm" in name:
+                no_decay_params.append(param)
+            else:
+                decay_params.append(param)
+    
+    param_groups = [
+        {"params": decay_params, "weight_decay": config.weight_decay},
+        {"params": no_decay_params, "weight_decay": 0.0}
+    ]
+    
+    optimizer = AdamW(
+        param_groups,
+        lr=config.learning_rate,
+        betas=(config.beta1, config.beta2),
+        weight_decay=config.weight_decay,  # Default, overridden by param groups
+    )
+    
+    print(f"Optimizer created with {len(decay_params)} decay params, {len(no_decay_params)} no-decay params")
+    
+    return optimizer
+
+
+@torch.no_grad()
+def evaluate_model(model: TransformerLM, val_data: np.memmap, config: TrainingConfig) -> float:
+    """Evaluate the model on validation data."""
+    model.eval()
+    total_loss = 0.0
+    num_batches = 0
+    
+    for _ in range(config.eval_iters):
+        inputs, targets = data_loading(val_data, config.batch_size, config.context_length, config.device)
+        logits = model(inputs)
+        loss = cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+        total_loss += loss.item()
+        num_batches += 1
+    
+    model.train()
+    return total_loss / num_batches
+
+
+def train_step(model: TransformerLM, optimizer: AdamW, train_data: np.memmap, 
+               config: TrainingConfig, iteration: int) -> float:
+    """Perform one training step."""
+    # Get batch
+    inputs, targets = data_loading(train_data, config.batch_size, config.context_length, config.device)
+    
+    # Forward pass
+    logits = model(inputs)
+    loss = cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+    
+    # Backward pass
+    optimizer.zero_grad()
+    loss.backward()
+    
+    # Gradient clipping
+    gradient_clipping(model.parameters(), config.grad_clip)
+    
+    # Update learning rate
+    lr = lr_cosine_schedule(
+        iteration, 
+        config.learning_rate, 
+        config.min_learning_rate,
+        config.warmup_iters, 
+        config.cosine_cycle_iters
+    )
+    for param_group in optimizer.param_groups:
+        param_group['lr'] = lr
+    
+    # Optimizer step
+    optimizer.step()
+    
+    return loss.item(), lr
+
+
+def main():
+    """Main training function."""
+    print("CS336 Assignment 1 - Transformer Language Model Training")
+    print("=" * 60)
+    
+    # Parse arguments and setup
+    config, resume_from = parse_args()
+    
+    # Create checkpoint directory
+    os.makedirs(config.checkpoint_dir, exist_ok=True)
+    
+    # Setup logging
+    setup_logging(config)
+    
+    # Load data
+    train_data, val_data = load_datasets(config)
+    
+    # Create model and optimizer
+    model = create_model(config)
+    optimizer = create_optimizer(model, config)
+    
+    # Resume from checkpoint if specified
+    start_iter = 0
+    if resume_from:
+        print(f"Resuming training from {resume_from}")
+        start_iter = load_checkpoint(resume_from, model, optimizer)
+        print(f"Resumed from iteration {start_iter}")
+    
+    print(f"Starting training from iteration {start_iter}")
+    print(f"Training on device: {config.device}")
+    print("=" * 60)
+    
+    # Training loop
+    model.train()
+    running_loss = 0.0
+    start_time = time.time()
+    
+    try:
+        for iteration in tqdm(range(start_iter, config.max_iters), desc="Training"):
+            # Training step
+            loss, lr = train_step(model, optimizer, train_data, config, iteration)
+            running_loss += loss
+            
+            # Logging
+            if (iteration + 1) % config.log_interval == 0:
+                avg_loss = running_loss / config.log_interval
+                elapsed = time.time() - start_time
+                tokens_per_sec = (config.batch_size * config.context_length * config.log_interval) / elapsed
+                
+                log_dict = {
+                    "iteration": iteration + 1,
+                    "loss": avg_loss,
+                    "learning_rate": lr,
+                    "tokens_per_second": tokens_per_sec,
+                }
+                
+                print(f"Iter {iteration+1:6d} | Loss: {avg_loss:.4f} | LR: {lr:.2e} | {tokens_per_sec:.0f} tok/s")
+                
+                if config.use_wandb:
+                    wandb.log(log_dict, step=iteration + 1)
+                
+                running_loss = 0.0
+                start_time = time.time()
+            
+            # Evaluation
+            if (iteration + 1) % config.eval_interval == 0:
+                val_loss = evaluate_model(model, val_data, config)
+                
+                eval_dict = {
+                    "iteration": iteration + 1,
+                    "val_loss": val_loss,
+                }
+                
+                print(f"Iter {iteration+1:6d} | Validation Loss: {val_loss:.4f}")
+                
+                if config.use_wandb:
+                    wandb.log(eval_dict, step=iteration + 1)
+            
+            # Checkpointing
+            if (iteration + 1) % config.checkpoint_interval == 0:
+                checkpoint_path = os.path.join(
+                    config.checkpoint_dir, 
+                    f"checkpoint_iter_{iteration+1:06d}.pt"
+                )
+                save_checkpoint(model, optimizer, iteration + 1, checkpoint_path)
+                print(f"Saved checkpoint: {checkpoint_path}")
+                
+                # Also save as latest
+                latest_path = os.path.join(config.checkpoint_dir, "checkpoint_latest.pt")
+                save_checkpoint(model, optimizer, iteration + 1, latest_path)
+    
+    except KeyboardInterrupt:
+        print("\nTraining interrupted by user")
+    
+    # Final checkpoint
+    final_checkpoint_path = os.path.join(config.checkpoint_dir, "checkpoint_final.pt")
+    save_checkpoint(model, optimizer, iteration + 1, final_checkpoint_path)
+    print(f"Saved final checkpoint: {final_checkpoint_path}")
+    
+    # Final evaluation
+    final_val_loss = evaluate_model(model, val_data, config)
+    print(f"Final validation loss: {final_val_loss:.4f}")
+    
+    if config.use_wandb:
+        wandb.log({"final_val_loss": final_val_loss})
+        wandb.finish()
+    
+    print("Training completed!")
+
+
+if __name__ == "__main__":
+    main()
