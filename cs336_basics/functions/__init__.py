@@ -1,3 +1,4 @@
+from .checkpoint import save_checkpoint, load_checkpoint
 from .cross_entropy import cross_entropy
 from .data_loading import data_loading
 from .gradient_clipping import gradient_clipping
@@ -12,4 +13,6 @@ __all__ = [
     "lr_cosine_schedule",
     "gradient_clipping",
     "data_loading",
+    "save_checkpoint",
+    "load_checkpoint"
 ]
