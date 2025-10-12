@@ -201,11 +201,11 @@ def setup_logging(config: TrainingConfig) -> None:
 def load_datasets(config: TrainingConfig) -> Tuple[np.memmap, np.memmap]:
     """Load training and validation datasets using memory mapping."""
     print(f"Loading training data from {config.train_data_path}")
-    train_data = np.memmap(config.train_data_path, dtype=np.int32, mode='r')
+    train_data = np.memmap(config.train_data_path, dtype=np.uint16, mode='r')
     print(f"Training data shape: {train_data.shape}")
     
     print(f"Loading validation data from {config.val_data_path}")
-    val_data = np.memmap(config.val_data_path, dtype=np.int32, mode='r')
+    val_data = np.memmap(config.val_data_path, dtype=np.uint16, mode='r')
     print(f"Validation data shape: {val_data.shape}")
     
     return train_data, val_data
