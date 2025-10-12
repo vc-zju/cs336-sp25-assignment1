@@ -24,6 +24,7 @@ class TransformerLM(nn.Module):
         dtype: torch.dtype | None = None,
     ):
         super().__init__()
+        self.context_length: int = context_length
         self.embedding: Embedding = Embedding(
             vocab_size, d_model, device=device, dtype=dtype
         )
