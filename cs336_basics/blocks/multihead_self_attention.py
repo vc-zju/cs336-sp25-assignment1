@@ -43,7 +43,7 @@ class MultiheadSelfAttention(nn.Module):
             "... seq_len (num_heads head_dim) -> ... num_heads seq_len head_dim",
             num_heads=self.num_heads,
         )
-        mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len))
+        mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=x.dtype))
         output: torch.Tensor = scaled_dot_product_attention(q, k, v, mask)
         output = rearrange(
             output,

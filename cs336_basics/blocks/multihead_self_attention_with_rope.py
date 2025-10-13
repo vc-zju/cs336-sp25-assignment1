@@ -54,7 +54,7 @@ class MultiheadSelfAttentionWithRope(nn.Module):
         )
         q = self.rope(q, token_positions)
         k = self.rope(k, token_positions)
-        mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len))
+        mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=x.dtype))
         output: torch.Tensor = scaled_dot_product_attention(q, k, v, mask)
         output = rearrange(
             output,

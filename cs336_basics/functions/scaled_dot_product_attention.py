@@ -19,7 +19,9 @@ def scaled_dot_product_attention(
     )
     logits = logits / math.sqrt(d_k)
     if mask is not None:
-        logits -= torch.where(mask == False, torch.inf, 0)
+        # Ensure the mask operation happens on the same device as logits
+        mask_value = torch.where(mask == False, torch.inf, 0.0)
+        logits = logits - mask_value.to(logits.device, logits.dtype)
     return einsum(
         softmax(logits, dim=-1), V, "... queries keys, ... keys d_v -> ... queries d_v"
     )

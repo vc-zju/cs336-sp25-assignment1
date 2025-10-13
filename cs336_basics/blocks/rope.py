@@ -12,8 +12,8 @@ class RotaryPositionalEmbedding(nn.Module):
         res: torch.Tensor = torch.empty((2 * max_seq_len, d_k), device=device)
         for seq_num in range(max_seq_len):
             thetas = [seq_num / (theta ** (2 * (k // 2) / d_k)) for k in range(0, d_k)]
-            res[2 * seq_num] = torch.cos_(torch.Tensor(thetas, device=device))
-            res[2 * seq_num + 1] = torch.sin_(torch.Tensor(thetas, device=device))
+            res[2 * seq_num] = torch.cos_(torch.tensor(thetas, device=device))
+            res[2 * seq_num + 1] = torch.sin_(torch.tensor(thetas, device=device))
         return res
 
     def __init__(
@@ -36,7 +36,7 @@ class RotaryPositionalEmbedding(nn.Module):
     ) -> torch.Tensor:
         if token_positions is None:
             seq_len: int = x.shape[-2]
-            token_positions = torch.arange(end=seq_len)
+            token_positions = torch.arange(end=seq_len, device=x.device)
         res = torch.empty_like(x)
         token_positions = token_positions.view(-1)
         for token_position in token_positions:
