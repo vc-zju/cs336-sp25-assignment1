@@ -40,7 +40,6 @@ class RotaryPositionalEmbedding(nn.Module):
         res = torch.empty_like(x)
         token_positions = token_positions.view(-1)
         for token_position in token_positions:
-            token_position = int(token_position)
             cos_tensor: torch.Tensor = self.cached_rotation_matrix[2 * token_position]
             sin_tensor: torch.Tensor = self.cached_rotation_matrix[
                 2 * token_position + 1

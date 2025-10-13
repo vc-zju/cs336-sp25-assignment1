@@ -65,8 +65,8 @@ def main():
                 "--d-ff": "1344",
                 "--rope-theta": "10000.0",
                 "--context-length": "256",
-                "--batch-size": "64",
-                "--max-iters": "10000",
+                "--batch-size": "32",
+                "--max-iters": "5000",
                 "--log-interval": "50",
                 "--eval-interval": "100",
             }
