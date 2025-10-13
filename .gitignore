@@ -167,3 +167,4 @@ data/
 *.html
 *.json
 experiments/
+checkpoints/
