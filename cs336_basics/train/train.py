@@ -76,6 +76,9 @@ class TrainingConfig:
         self.device: str = "cuda" if torch.cuda.is_available() else "cpu"
         self.dtype: str = "float32"
         
+        # Model compilation
+        self.compile_model: bool = True
+        
         # Weights & Biases
         self.use_wandb: bool = True
         self.wandb_project: str = "cs336-assignment1"
@@ -137,6 +140,8 @@ def parse_args() -> TrainingConfig:
                              choices=["auto", "cuda", "cpu"], help="Device to use")
     device_group.add_argument("--dtype", type=str, default="float32",
                              choices=["float32", "float16", "bfloat16"], help="Data type")
+    device_group.add_argument("--compile", action="store_true", default=True, help="Use torch.compile for acceleration")
+    device_group.add_argument("--no-compile", action="store_true", help="Disable torch.compile")
     
     # Weights & Biases
     wandb_group = parser.add_argument_group("Weights & Biases")
@@ -191,6 +196,7 @@ def parse_args() -> TrainingConfig:
     else:
         config.device = args.device
     config.dtype = args.dtype
+    config.compile_model = args.compile and not args.no_compile
     
     config.use_wandb = args.use_wandb and not args.no_wandb and WANDB_AVAILABLE
     config.wandb_project = args.wandb_project
@@ -279,7 +285,16 @@ def create_model(config: TrainingConfig) -> TransformerLM:
     
     print(f"Model created with {total_params:,} total parameters ({trainable_params:,} trainable)")
     
-    return torch.compile(model)
+    # Optionally compile the model for acceleration
+    if config.compile_model:
+        print("🚀 Compiling model with torch.compile...")
+        print("⏳ Note: First forward pass will be slower due to compilation")
+        compiled_model = torch.compile(model)
+        print("✅ Model compilation prepared")
+        return compiled_model
+    else:
+        print("⚡ Using uncompiled model (faster startup, no compilation overhead)")
+        return model
 
 
 def create_optimizer(model: TransformerLM, config: TrainingConfig) -> AdamW:
@@ -385,6 +400,9 @@ def main():
     # Load data
     train_data, val_data = load_datasets(config)
     
+    # use TensorFloat32 tensor cores for better performance
+    torch.set_float32_matmul_precision("high")
+
     # Create model and optimizer
     model = create_model(config)
     optimizer = create_optimizer(model, config)
