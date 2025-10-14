@@ -80,15 +80,15 @@ def decode(
             # For finished sequences, replace the generated token with EOS (or keep generating)
             if eos_token_id is not None:
                 # Mark sequences that just generated EOS
-                just_finished = (next_token_ids.squeeze(-1) == eos_token_id)
+                just_finished = (next_token_ids.squeeze(-1) == eos_token_id).to(device)
                 finished_sequences = finished_sequences | just_finished
                 
                 # Optional: Replace tokens for already finished sequences with EOS
                 # This ensures consistent behavior for finished sequences
                 next_token_ids = torch.where(
                     finished_sequences.unsqueeze(-1), 
-                    torch.full_like(next_token_ids, eos_token_id),
-                    next_token_ids
+                    torch.full_like(next_token_ids, eos_token_id, device=device),
+                    next_token_ids.to(device)
                 )
             
             # Store generated token
@@ -174,7 +174,7 @@ def generate_text(
     
     # Get EOS token ID from tokenizer if available
     eos_token_id_list = tokenizer.encode("<|endoftext|>")
-    assert len(eos_token_id) == 1
+    assert len(eos_token_id_list) == 1
     eos_token_id = eos_token_id_list[0]
     
     # Generate new tokens
