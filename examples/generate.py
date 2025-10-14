@@ -15,7 +15,7 @@ if __name__ == "__main__":
                           rope_theta=10000,
                           device="cuda") 
     current_dir = os.path.dirname(os.path.abspath(__file__))
-    all_dict: dict = torch.load(f"{current_dir}/../checkpoints/checkpoint_iter_004000.pt")
+    all_dict: dict = torch.load(f"{current_dir}/../checkpoints/checkpoint_final.pt")
     model.load_state_dict(all_dict["model_state"])
     model.to("cuda")
     model.eval()

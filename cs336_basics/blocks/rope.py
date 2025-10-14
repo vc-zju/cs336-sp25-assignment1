@@ -8,13 +8,15 @@ class RotaryPositionalEmbedding(nn.Module):
 
     def __calculate_rotation_matrix(
         self, theta: float, d_k: int, max_seq_len: int, device: torch.device | None
-    ) -> torch.Tensor:
-        res: torch.Tensor = torch.empty((2 * max_seq_len, d_k), device=device)
-        for seq_num in range(max_seq_len):
-            thetas = [seq_num / (theta ** (2 * (k // 2) / d_k)) for k in range(0, d_k)]
-            res[2 * seq_num] = torch.cos_(torch.tensor(thetas, device=device))
-            res[2 * seq_num + 1] = torch.sin_(torch.tensor(thetas, device=device))
-        return res
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        position = torch.arange(max_seq_len, dtype=torch.float, device=device).unsqueeze(1)
+        dim_indices = torch.arange(0, d_k, 2, dtype=torch.float, device=device)
+        
+        freqs = 1.0 / (theta ** (dim_indices / d_k))
+        
+        angles = position * freqs.unsqueeze(0)
+        
+        return torch.cos(angles), torch.sin(angles)
 
     def __init__(
         self,
@@ -25,31 +27,30 @@ class RotaryPositionalEmbedding(nn.Module):
     ):
         super().__init__()
         assert d_k % 2 == 0
-        self.register_buffer(
-            "cached_rotation_matrix",
-            self.__calculate_rotation_matrix(theta, d_k, max_seq_len, device),
-            persistent=False,
-        )
+        self.d_k = d_k
+        
+        cos_vals, sin_vals = self.__calculate_rotation_matrix(theta, d_k, max_seq_len, device)
+        self.register_buffer("cos_cached", cos_vals, persistent=False)
+        self.register_buffer("sin_cached", sin_vals, persistent=False)
 
     def forward(
-        self, x: torch.Tensor, token_positions: Optional[torch.Tensor]
+        self, x: torch.Tensor, token_positions: Optional[torch.Tensor] = None
     ) -> torch.Tensor:
+        *batch_dims, seq_len, d_k = x.shape
+        
         if token_positions is None:
-            seq_len: int = x.shape[-2]
-            token_positions = torch.arange(end=seq_len, device=x.device)
-        res = torch.empty_like(x)
-        token_positions = token_positions.view(-1)
-        for token_position in token_positions:
-            cos_tensor: torch.Tensor = self.cached_rotation_matrix[2 * token_position]
-            sin_tensor: torch.Tensor = self.cached_rotation_matrix[
-                2 * token_position + 1
-            ]
-            token: torch.Tensor = x[..., token_position, :]
-            original_even: torch.Tensor = token[..., 0::2]
-            original_odd: torch.Tensor = token[..., 1::2]
-            sin_v: torch.Tensor = torch.stack(
-                [-original_odd, original_even], dim=-1
-            ).reshape(token.shape)
-            cos_v: torch.Tensor = token
-            res[..., token_position, :] = cos_v * cos_tensor + sin_v * sin_tensor
-        return res
+            cos_vals = self.cos_cached[:seq_len]  # [seq_len, d_k/2]
+            sin_vals = self.sin_cached[:seq_len]  # [seq_len, d_k/2]
+        else:
+            cos_vals = self.cos_cached[token_positions]  # [seq_len, d_k/2]
+            sin_vals = self.sin_cached[token_positions]  # [seq_len, d_k/2]
+        
+        x_reshaped = x.view(*batch_dims, seq_len, d_k // 2, 2)
+        x_even = x_reshaped[..., 0]  # [..., seq_len, d_k/2] 
+        x_odd = x_reshaped[..., 1]   # [..., seq_len, d_k/2] 
+        
+        rotated_even = cos_vals * x_even - sin_vals * x_odd
+        rotated_odd = sin_vals * x_even + cos_vals * x_odd
+        
+        rotated = torch.stack([rotated_even, rotated_odd], dim=-1)
+        return rotated.view(*batch_dims, seq_len, d_k)

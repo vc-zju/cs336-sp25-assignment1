@@ -30,6 +30,11 @@ class MultiheadSelfAttentionWithRope(nn.Module):
         self.rope: RotaryPositionalEmbedding = RotaryPositionalEmbedding(
             theta, d_model // self.num_heads, max_seq_len, device=device
         )
+        self.register_buffer(
+            'causal_mask', 
+            torch.tril(torch.ones(max_seq_len, max_seq_len, dtype=torch.bool)),
+            persistent=False
+        )
 
     def forward(
         self, x: torch.Tensor, token_positions: Optional[torch.Tensor] = None
@@ -54,7 +59,7 @@ class MultiheadSelfAttentionWithRope(nn.Module):
         )
         q = self.rope(q, token_positions)
         k = self.rope(k, token_positions)
-        mask: torch.Tensor = torch.tril(torch.ones(seq_len, seq_len, device=x.device, dtype=x.dtype))
+        mask: torch.Tensor = self.causal_mask[:seq_len, :seq_len]
         output: torch.Tensor = scaled_dot_product_attention(q, k, v, mask)
         output = rearrange(
             output,

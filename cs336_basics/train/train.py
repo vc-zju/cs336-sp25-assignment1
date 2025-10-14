@@ -50,13 +50,13 @@ class TrainingConfig:
         self.rope_theta: float = 10000.0
 
         # Training hyperparameters
-        self.batch_size: int = 8
+        self.batch_size: int = 16 
         self.max_iters: int = 10000
-        self.learning_rate: float = 3e-4
+        self.learning_rate: float = 3e-4  
         self.min_learning_rate: float = 3e-5
         self.warmup_iters: int = 1000
         self.cosine_cycle_iters: int = 8000
-        self.weight_decay: float = 0.1
+        self.weight_decay: float = 0.01 
         self.beta1: float = 0.9
         self.beta2: float = 0.95
         self.grad_clip: float = 1.0
@@ -89,6 +89,10 @@ class TrainingConfig:
         self.experiment_description: str = ""
         self.experiment_tags: list = []
         self.log_dir: str = "experiments"
+
+        # Profiling
+        self.enable_profiling: bool = False
+        self.profile_interval: int = 100
 
 
 def parse_args() -> TrainingConfig:
@@ -157,6 +161,11 @@ def parse_args() -> TrainingConfig:
     experiment_group.add_argument("--experiment-tags", type=str, nargs="*", default=[], help="Tags for the experiment")
     experiment_group.add_argument("--log-dir", type=str, default="experiments", help="Directory for experiment logs")
 
+    # Profiling
+    profiling_group = parser.add_argument_group("Profiling")
+    profiling_group.add_argument("--enable-profiling", action="store_true", help="Enable detailed step-by-step profiling")
+    profiling_group.add_argument("--profile-interval", type=int, default=100, help="Profile every N iterations")
+
     args = parser.parse_args()
 
     # Create config object
@@ -206,6 +215,9 @@ def parse_args() -> TrainingConfig:
     config.experiment_description = args.experiment_description
     config.experiment_tags = args.experiment_tags
     config.log_dir = args.log_dir
+
+    config.enable_profiling = args.enable_profiling
+    config.profile_interval = args.profile_interval
 
     return config, args.resume_from
 
@@ -383,6 +395,154 @@ def train_step(model: TransformerLM, optimizer: AdamW, train_data: np.memmap,
     return loss.item(), lr, grad_norm
 
 
+def train_step_profiled(model: TransformerLM, optimizer: AdamW, train_data: np.memmap,
+                       config: TrainingConfig, iteration: int, profile_interval: int = 100) -> Tuple[float, float, float]:
+    """Perform one training step with detailed profiling."""
+    profile_this_step = (iteration % profile_interval == 0)
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()  # Ensure accurate GPU timing
+        
+        # Timing dictionary
+        timings = {}
+        
+        # Total step timing
+        step_start = time.perf_counter()
+    
+    # 1. Data loading
+    if profile_this_step:
+        data_start = time.perf_counter()
+    
+    inputs, targets = data_loading(train_data, config.batch_size, config.context_length, config.device)
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['data_loading'] = (time.perf_counter() - data_start) * 1000  # ms
+
+    # 2. Forward pass
+    if profile_this_step:
+        forward_start = time.perf_counter()
+    
+    logits = model(inputs)
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['forward_pass'] = (time.perf_counter() - forward_start) * 1000  # ms
+
+    # 3. Loss calculation
+    if profile_this_step:
+        loss_start = time.perf_counter()
+    
+    loss = cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['loss_calculation'] = (time.perf_counter() - loss_start) * 1000  # ms
+
+    # 4. Backward pass preparation
+    if profile_this_step:
+        backward_prep_start = time.perf_counter()
+    
+    optimizer.zero_grad()
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['zero_grad'] = (time.perf_counter() - backward_prep_start) * 1000  # ms
+
+    # 5. Backward pass
+    if profile_this_step:
+        backward_start = time.perf_counter()
+    
+    loss.backward()
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['backward_pass'] = (time.perf_counter() - backward_start) * 1000  # ms
+
+    # 6. Gradient norm calculation
+    if profile_this_step:
+        grad_norm_start = time.perf_counter()
+    
+    grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), float('inf')).item()
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['grad_norm_calc'] = (time.perf_counter() - grad_norm_start) * 1000  # ms
+
+    # 7. Gradient clipping
+    if profile_this_step:
+        grad_clip_start = time.perf_counter()
+    
+    gradient_clipping(model.parameters(), config.grad_clip)
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['gradient_clipping'] = (time.perf_counter() - grad_clip_start) * 1000  # ms
+
+    # 8. Learning rate update
+    if profile_this_step:
+        lr_update_start = time.perf_counter()
+    
+    lr = lr_cosine_schedule(
+        iteration,
+        config.learning_rate,
+        config.min_learning_rate,
+        config.warmup_iters,
+        config.cosine_cycle_iters
+    )
+    for param_group in optimizer.param_groups:
+        param_group['lr'] = lr
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['lr_update'] = (time.perf_counter() - lr_update_start) * 1000  # ms
+
+    # 9. Optimizer step
+    if profile_this_step:
+        optim_step_start = time.perf_counter()
+    
+    optimizer.step()
+    
+    if profile_this_step:
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        timings['optimizer_step'] = (time.perf_counter() - optim_step_start) * 1000  # ms
+        
+        # Total timing
+        timings['total_step'] = (time.perf_counter() - step_start) * 1000  # ms
+        
+        # Print detailed profiling information
+        print(f"\n🔍 Profiling Results for Iteration {iteration}:")
+        print("=" * 60)
+        
+        # Sort by time (descending)
+        sorted_timings = sorted(timings.items(), key=lambda x: x[1], reverse=True)
+        
+        for operation, time_ms in sorted_timings:
+            percentage = (time_ms / timings['total_step']) * 100 if timings['total_step'] > 0 else 0
+            print(f"{operation:<20}: {time_ms:6.2f}ms ({percentage:5.1f}%)")
+        
+        print("=" * 60)
+        
+        # Memory usage if CUDA
+        if torch.cuda.is_available():
+            memory_allocated = torch.cuda.memory_allocated() / 1024**3  # GB
+            memory_reserved = torch.cuda.memory_reserved() / 1024**3  # GB
+            print(f"GPU Memory - Allocated: {memory_allocated:.2f}GB, Reserved: {memory_reserved:.2f}GB")
+            print("=" * 60)
+
+    return loss.item(), lr, grad_norm
+
+
 def main():
     """Main training function."""
     print("CS336 Assignment 1 - Transformer Language Model Training")
@@ -416,6 +576,10 @@ def main():
 
     print(f"Starting training from iteration {start_iter}")
     print(f"Training on device: {config.device}")
+    if config.enable_profiling:
+        print(f"🔍 Profiling enabled - will profile every {config.profile_interval} iterations")
+    else:
+        print("⚡ Profiling disabled (use --enable-profiling to enable)")
     print("=" * 60)
 
     # Training loop
@@ -426,7 +590,10 @@ def main():
     try:
         for iteration in tqdm(range(start_iter, config.max_iters), desc="Training"):
             # Training step
-            loss, lr, grad_norm = train_step(model, optimizer, train_data, config, iteration)
+            if config.enable_profiling:
+                loss, lr, grad_norm = train_step_profiled(model, optimizer, train_data, config, iteration, config.profile_interval)
+            else:
+                loss, lr, grad_norm = train_step(model, optimizer, train_data, config, iteration)
             running_loss += loss
 
             # Logging

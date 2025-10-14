@@ -68,8 +68,7 @@ def main():
                 "--batch-size": "128",
                 "--max-iters": "10000",
                 "--log-interval": "50",
-                "--eval-interval": "100",
-                "--resume-from": "./checkpoints/checkpoint_iter_009000.pt"
+                "--eval-interval": "100"
             }
         }
     ]
