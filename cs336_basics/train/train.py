@@ -41,24 +41,24 @@ class TrainingConfig:
 
     def __init__(self):
         # Model hyperparameters
-        self.vocab_size: int = 32000
-        self.context_length: int = 1024
-        self.d_model: int = 768
-        self.num_layers: int = 12
-        self.num_heads: int = 12
-        self.d_ff: int = 3072
+        self.vocab_size: int = 10000
+        self.context_length: int = 256
+        self.d_model: int = 512
+        self.num_layers: int = 4
+        self.num_heads: int = 16
+        self.d_ff: int = 1344
         self.rope_theta: float = 10000.0
 
         # Training hyperparameters
-        self.batch_size: int = 16 
+        self.batch_size: int = 128 
         self.max_iters: int = 10000
-        self.learning_rate: float = 3e-4  
-        self.min_learning_rate: float = 3e-5
-        self.warmup_iters: int = 1000
+        self.learning_rate: float = 1e-3 
+        self.min_learning_rate: float = 1e-4
+        self.warmup_iters: int = 2000
         self.cosine_cycle_iters: int = 8000
         self.weight_decay: float = 0.01 
         self.beta1: float = 0.9
-        self.beta2: float = 0.95
+        self.beta2: float = 0.999
         self.grad_clip: float = 1.0
 
         # Data paths
@@ -254,14 +254,14 @@ def setup_experiment_tracking(config: TrainingConfig) -> Tuple[MetricsLogger, Ex
     return metrics_logger, exp_manager
 
 
-def load_datasets(config: TrainingConfig) -> Tuple[np.memmap, np.memmap]:
+def load_datasets(config: TrainingConfig) -> Tuple[np.ndarray, np.ndarray]:
     """Load training and validation datasets using memory mapping."""
     print(f"Loading training data from {config.train_data_path}")
-    train_data = np.memmap(config.train_data_path, dtype=np.uint16, mode='r')
+    train_data = np.load(config.train_data_path, mmap_mode='r')
     print(f"Training data shape: {train_data.shape}")
 
     print(f"Loading validation data from {config.val_data_path}")
-    val_data = np.memmap(config.val_data_path, dtype=np.uint16, mode='r')
+    val_data = np.load(config.val_data_path, mmap_mode='r')
     print(f"Validation data shape: {val_data.shape}")
 
     return train_data, val_data
@@ -341,7 +341,7 @@ def create_optimizer(model: TransformerLM, config: TrainingConfig) -> AdamW:
 
 
 @torch.no_grad()
-def evaluate_model(model: TransformerLM, val_data: np.memmap, config: TrainingConfig) -> float:
+def evaluate_model(model: TransformerLM, val_data: np.ndarray, config: TrainingConfig) -> float:
     """Evaluate the model on validation data."""
     model.eval()
     total_loss = 0.0
@@ -358,7 +358,7 @@ def evaluate_model(model: TransformerLM, val_data: np.memmap, config: TrainingCo
     return total_loss / num_batches
 
 
-def train_step(model: TransformerLM, optimizer: AdamW, train_data: np.memmap,
+def train_step(model: TransformerLM, optimizer: AdamW, train_data: np.ndarray,
                config: TrainingConfig, iteration: int) -> Tuple[float, float, float]:
     """Perform one training step."""
     # Get batch
@@ -395,7 +395,7 @@ def train_step(model: TransformerLM, optimizer: AdamW, train_data: np.memmap,
     return loss.item(), lr, grad_norm
 
 
-def train_step_profiled(model: TransformerLM, optimizer: AdamW, train_data: np.memmap,
+def train_step_profiled(model: TransformerLM, optimizer: AdamW, train_data: np.ndarray,
                        config: TrainingConfig, iteration: int, profile_interval: int = 100) -> Tuple[float, float, float]:
     """Perform one training step with detailed profiling."""
     profile_this_step = (iteration % profile_interval == 0)

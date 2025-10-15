@@ -68,7 +68,15 @@ def main():
                 "--batch-size": "128",
                 "--max-iters": "10000",
                 "--log-interval": "50",
-                "--eval-interval": "100"
+                "--eval-interval": "100",
+                "--learning-rate": "1e-3",
+                "--min-learning-rate": "1e-4",
+                "--warmup-iters": "2000",
+                "--cosine-cycle-iters": "8000",
+                "--weight-decay": "0.01",
+                "--beta1": "0.9",
+                "--beta2": "0.999",
+                "--grad-clip": "1.0",
             }
         }
     ]
