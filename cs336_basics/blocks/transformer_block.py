@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 
-from .multihead_self_attention_with_rope import MultiheadSelfAttentionWithRope
+from .multihead_self_attention import MultiheadSelfAttention
 from .rms_norm import RMSNorm
 from .swi_glu import SwiGLU
 
@@ -20,8 +20,8 @@ class TransformerBlock(nn.Module):
     ):
         super().__init__()
         self.rms_norm1: RMSNorm = RMSNorm(d_model, device=device, dtype=dtype)
-        self.attn: MultiheadSelfAttentionWithRope = MultiheadSelfAttentionWithRope(
-            d_model, num_heads, max_seq_len, theta, device=device, dtype=dtype
+        self.attn: MultiheadSelfAttention = MultiheadSelfAttention(
+            d_model, num_heads, device=device, dtype=dtype
         )
 
         self.rms_norm2: RMSNorm = RMSNorm(d_model, device=device, dtype=dtype)
