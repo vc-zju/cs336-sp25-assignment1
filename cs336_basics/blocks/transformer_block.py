@@ -23,10 +23,12 @@ class TransformerBlock(nn.Module):
         self.attn: MultiheadSelfAttentionWithRope = MultiheadSelfAttentionWithRope(
             d_model, num_heads, max_seq_len, theta, device=device, dtype=dtype
         )
-
         self.rms_norm2: RMSNorm = RMSNorm(d_model, device=device, dtype=dtype)
+
         self.swi_glu: SwiGLU = SwiGLU(d_model, d_ff, device=device, dtype=dtype)
+        self.rms_norm3: RMSNorm = RMSNorm(d_model, device=device, dtype=dtype)
+        self.rms_norm4: RMSNorm = RMSNorm(d_model, device=device, dtype=dtype)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        sublayer1_res: torch.Tensor = self.rms_norm1(x + self.attn(x))
-        return self.rms_norm2(sublayer1_res + self.swi_glu(sublayer1_res))
+        sublayer1_res: torch.Tensor = self.rms_norm2(x + self.attn(self.rms_norm1(x)))
+        return self.rms_norm4(sublayer1_res + self.swi_glu(self.rms_norm3(sublayer1_res)))

@@ -54,7 +54,7 @@ def main():
 
     experiments = [
         {
-            "name": "b256_lr_1e-2_1e-3_post_norm",
+            "name": "b256_lr_1e-2_1e-3_pre_post_norm",
             "description": "Tiny baseline model for demo",
             "tags": ["demo", "baseline", "tiny"],
             "config": {
