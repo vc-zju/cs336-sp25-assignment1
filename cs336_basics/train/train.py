@@ -16,13 +16,6 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
-try:
-    import wandb
-    WANDB_AVAILABLE = True
-except ImportError:
-    WANDB_AVAILABLE = False
-    print("Warning: wandb not available. Logging to console only.")
-
 from cs336_basics.blocks import TransformerLM
 from cs336_basics.optimizer import AdamW
 from cs336_basics.functions import (
@@ -82,7 +75,6 @@ class TrainingConfig:
         # Weights & Biases
         self.use_wandb: bool = True
         self.wandb_project: str = "cs336-assignment1"
-        self.wandb_run_name: Optional[str] = None
 
         # Experiment tracking
         self.experiment_name: Optional[str] = None
@@ -151,8 +143,6 @@ def parse_args() -> TrainingConfig:
     wandb_group = parser.add_argument_group("Weights & Biases")
     wandb_group.add_argument("--use-wandb", action="store_true", help="Use Weights & Biases logging")
     wandb_group.add_argument("--wandb-project", type=str, default="cs336-assignment1", help="wandb project name")
-    wandb_group.add_argument("--wandb-run-name", type=str, help="wandb run name")
-    wandb_group.add_argument("--no-wandb", action="store_true", help="Disable Weights & Biases logging")
 
     # Experiment tracking
     experiment_group = parser.add_argument_group("Experiment Tracking")
@@ -207,9 +197,8 @@ def parse_args() -> TrainingConfig:
     config.dtype = args.dtype
     config.compile_model = args.compile and not args.no_compile
 
-    config.use_wandb = args.use_wandb and not args.no_wandb and WANDB_AVAILABLE
+    config.use_wandb = args.use_wandb 
     config.wandb_project = args.wandb_project
-    config.wandb_run_name = args.wandb_run_name
 
     config.experiment_name = args.experiment_name
     config.experiment_description = args.experiment_description

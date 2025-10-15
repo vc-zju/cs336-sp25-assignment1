@@ -21,12 +21,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-try:
-    import wandb
-    WANDB_AVAILABLE = True
-except ImportError:
-    WANDB_AVAILABLE = False
-    warnings.warn("wandb not available. Some features will be disabled.")
+import wandb
+
 
 
 class MetricsLogger:
@@ -43,7 +39,7 @@ class MetricsLogger:
         self.log_dir = Path(log_dir)
         self.experiment_name = experiment_name
         self.config = config
-        self.use_wandb = use_wandb and WANDB_AVAILABLE
+        self.use_wandb = use_wandb 
         
         # Create experiment directory
         self.experiment_dir = self.log_dir / experiment_name
