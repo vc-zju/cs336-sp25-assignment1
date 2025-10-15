@@ -54,7 +54,7 @@ def main():
 
     experiments = [
         {
-            "name": "b256_lr_1e-2_1e-3",
+            "name": "b256_lr_1e-2_1e-3_silu",
             "description": "Tiny baseline model for demo",
             "tags": ["demo", "baseline", "tiny"],
             "config": {
@@ -62,7 +62,7 @@ def main():
                 "--d-model": "512",
                 "--num-layers": "4",
                 "--num-heads": "16",
-                "--d-ff": "1344",
+                "--d-ff": "2048",
                 "--rope-theta": "10000.0",
                 "--context-length": "256",
                 "--batch-size": "256",
