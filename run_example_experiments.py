@@ -77,7 +77,6 @@ def main():
                 "--beta1": "0.9",
                 "--beta2": "0.999",
                 "--grad-clip": "1.0",
-                "--use-wandb": "true",
             }
         }
     ]
@@ -103,6 +102,7 @@ def main():
         # Add configuration
         for key, value in exp["config"].items():
             cmd.extend([key, value])
+        cmd.append("--use-wandb")
 
         # Run experiment
         if run_command(cmd):
