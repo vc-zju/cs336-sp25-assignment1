@@ -551,8 +551,12 @@ def main():
     # Parse arguments and setup
     config, resume_from = parse_args()
 
-    # Create checkpoint directory
-    os.makedirs(config.checkpoint_dir, exist_ok=True)
+    # Create experiment-specific checkpoint directory to avoid conflicts
+    experiment_checkpoint_dir = os.path.join(config.checkpoint_dir, config.experiment_name)
+    os.makedirs(experiment_checkpoint_dir, exist_ok=True)
+    
+    # Update config to use experiment-specific directory
+    config.checkpoint_dir = experiment_checkpoint_dir
 
     # Setup experiment tracking
     metrics_logger, exp_manager = setup_experiment_tracking(config)
@@ -571,6 +575,12 @@ def main():
     start_iter = 0
     if resume_from:
         print(f"Resuming training from {resume_from}")
+        # Handle both absolute paths and relative paths within experiment directory
+        if not os.path.isabs(resume_from) and not os.path.exists(resume_from):
+            # Try to find the checkpoint within the experiment directory
+            potential_path = os.path.join(config.checkpoint_dir, resume_from)
+            if os.path.exists(potential_path):
+                resume_from = potential_path
         start_iter = load_checkpoint(resume_from, model, optimizer)
         print(f"Resumed from iteration {start_iter}")
 
