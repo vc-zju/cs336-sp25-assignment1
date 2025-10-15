@@ -77,6 +77,7 @@ def main():
                 "--beta1": "0.9",
                 "--beta2": "0.999",
                 "--grad-clip": "1.0",
+                "--use-wandb": "true",
             }
         }
     ]
