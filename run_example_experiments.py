@@ -54,7 +54,7 @@ def main():
 
     experiments = [
         {
-            "name": "b256_lr_1e-2_1e-3",
+            "name": "b256_lr_1e-2_1e-3_no_layer_norm",
             "description": "Tiny baseline model for demo",
             "tags": ["demo", "baseline", "tiny"],
             "config": {
@@ -80,33 +80,7 @@ def main():
             }
         },
         {
-            "name": "b64_lr_1e-2_1e-3",
-            "description": "Tiny baseline model for demo",
-            "tags": ["demo", "baseline", "tiny"],
-            "config": {
-                "--vocab-size": "10000",
-                "--d-model": "512",
-                "--num-layers": "4",
-                "--num-heads": "16",
-                "--d-ff": "1344",
-                "--rope-theta": "10000.0",
-                "--context-length": "256",
-                "--batch-size": "64",
-                "--max-iters": "10000",
-                "--log-interval": "50",
-                "--eval-interval": "100",
-                "--learning-rate": "1e-2",
-                "--min-learning-rate": "1e-3",
-                "--warmup-iters": "2000",
-                "--cosine-cycle-iters": "8000",
-                "--weight-decay": "0.01",
-                "--beta1": "0.9",
-                "--beta2": "0.999",
-                "--grad-clip": "1.0",
-            }
-        },
-        {
-            "name": "b256_lr_2e-2_2e-3",
+            "name": "b256_lr_1e-3_1e-4_no_layer_norm",
             "description": "Tiny baseline model for demo",
             "tags": ["demo", "baseline", "tiny"],
             "config": {
@@ -121,8 +95,8 @@ def main():
                 "--max-iters": "10000",
                 "--log-interval": "50",
                 "--eval-interval": "100",
-                "--learning-rate": "2e-2",
-                "--min-learning-rate": "2e-3",
+                "--learning-rate": "1e-3",
+                "--min-learning-rate": "1e-4",
                 "--warmup-iters": "2000",
                 "--cosine-cycle-iters": "8000",
                 "--weight-decay": "0.01",
@@ -132,7 +106,7 @@ def main():
             }
         },
         {
-            "name": "b64_lr_5e-3_5e-4",
+            "name": "b256_lr_1e-4_1e-5_no_layer_norm",
             "description": "Tiny baseline model for demo",
             "tags": ["demo", "baseline", "tiny"],
             "config": {
@@ -143,12 +117,12 @@ def main():
                 "--d-ff": "1344",
                 "--rope-theta": "10000.0",
                 "--context-length": "256",
-                "--batch-size": "64",
+                "--batch-size": "256",
                 "--max-iters": "10000",
                 "--log-interval": "50",
                 "--eval-interval": "100",
-                "--learning-rate": "5e-3",
-                "--min-learning-rate": "5e-4",
+                "--learning-rate": "1e-4",
+                "--min-learning-rate": "1e-5",
                 "--warmup-iters": "2000",
                 "--cosine-cycle-iters": "8000",
                 "--weight-decay": "0.01",
