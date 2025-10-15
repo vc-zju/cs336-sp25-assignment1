@@ -16,7 +16,12 @@ if __name__ == "__main__":
                           device="cuda") 
     current_dir = os.path.dirname(os.path.abspath(__file__))
     all_dict: dict = torch.load(f"{current_dir}/../checkpoints/checkpoint_final.pt")
-    model.load_state_dict(all_dict["model_state"])
+    try:
+        model.load_state_dict(all_dict["model_state"])
+    except Exception as e:
+        # remove _orig_mod. prefix
+        all_dict["model_state"] = {k.replace("_orig_mod.", ""): v for k, v in all_dict["model_state"].items()}
+        model.load_state_dict(all_dict["model_state"])
     model.to("cuda")
     model.eval()
     vocab_filepath: str = os.path.join(current_dir, "../tinystory_train_vocab.txt")
@@ -25,5 +30,5 @@ if __name__ == "__main__":
     tiny_story_tokenizer: BPETokenizer = BPETokenizer.from_files(
         vocab_filepath, merges_filepath, special_tokens
     )
-    text = generate_text(model, tiny_story_tokenizer, "Once upon a time, there was a girl named Zhuxiong.", max_new_tokens=128)
+    text = generate_text(model, tiny_story_tokenizer, "Once upon a time, there was a pretty girl named Lily.", max_new_tokens=200)
     print(text)
