@@ -28,5 +28,5 @@ class TransformerBlock(nn.Module):
         self.swi_glu: SwiGLU = SwiGLU(d_model, d_ff, device=device, dtype=dtype)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        sublayer1_res: torch.Tensor = x + self.attn(self.rms_norm1(x))
-        return sublayer1_res + self.swi_glu(self.rms_norm2(sublayer1_res))
+        sublayer1_res: torch.Tensor = self.rms_norm1(x + self.attn(x))
+        return self.rms_norm2(sublayer1_res + self.swi_glu(sublayer1_res))
