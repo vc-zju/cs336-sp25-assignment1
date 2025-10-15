@@ -103,7 +103,6 @@ def main():
         # Add configuration
         for key, value in exp["config"].items():
             cmd.extend([key, value])
-        cmd.append("--no-compile")
 
         # Run experiment
         if run_command(cmd):
